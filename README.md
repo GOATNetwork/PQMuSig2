@@ -1,3 +1,66 @@
+# MuSig2 across curves: verification and audits
+
+Three questions, answered in order:
+
+1. **Does MuSig2's protocol port to a larger curve?** Yes, with width fixes.
+   Verified in `musig2.py` / `test.py` / `test_security.py`.
+2. **Can the Rust crate BitVM2 uses be retargeted?** No. See
+   `RUST-CRATE-AUDIT.md`.
+3. **What would BitVM2 actually have to change?** More than the crate. See
+   `BITVM2-COUPLING.md` and `BITVM-GC-COMMITTEE.md`.
+
+The Python fork answers (1) only. It says nothing about (2) or (3), because the
+real implementation has secp256k1 baked into its types, constants and hash
+choices. Reading the vendored crate sources is what settled that.
+
+## Files
+
+| File | What it is |
+|---|---|
+| `musig2.py` | MuSig2 re-specced for arbitrary prime-order curves |
+| `get_params.py` | Extract curve constants from OpenSSL; nothing hand-transcribed |
+| `test.py` | Protocol checks: sessions, nonce reuse, tweaks |
+| `test_security.py` | Security properties: scalar truncation, nonce entropy, rogue-key |
+| `reference.py` | Unmodified BIP-327 reference, used as the control |
+| `vectors/` | Official BIP-327 test vectors |
+| `RUST-CRATE-AUDIT.md` | Why musig2 0.1.1 cannot be retargeted |
+| `BITVM2-COUPLING.md` | The Taproot stop, traced through goat's bridge |
+| `BITVM-GC-COMMITTEE.md` | Three more couplings in bitvm-gc's committee path |
+
+## Run
+
+```bash
+./get_params.py     # curve constants from OpenSSL -> curve_params.json
+./test.py           # protocol checks
+./test_security.py  # security properties
+```
+
+Requires `gcc` and `libssl-dev`.
+
+## Findings worth carrying forward
+
+**P-521's group order is not its field prime.** The order is a 521-bit prime
+distinct from p = 2^521 - 1. The width analysis is unaffected, but any bound
+derived from that identity is wrong.
+
+**An unaligned order breaks naive key generation.** P-521's scalar width (66 B)
+overshoots its order (521 bits) by 7 bits, so a random draw lands at or above n
+**99.2% of the time**. BIP-340's range check, written for secp256k1 where it
+never fires, would reject almost every key.
+
+**The binding constraint on BitVM2 is Taproot, not musig2.** The covenant key
+is spent through a Taproot witness, and Taproot is secp256k1 by consensus rule.
+Switching musig2's hash or widening its scalars unlocks nothing.
+
+**bitvm-gc adds three couplings of its own**: a deterministic 32-byte HKDF nonce
+derivation, a `serde_json` nonce format folded into a consensus hash, and BIP-32
+key derivation over secp256k1.
+
+## Status
+
+Verification harness and source audits, not a production implementation. Point
+arithmetic is deliberately unoptimized. Nothing here is audited cryptographically
+beyond the properties the tests check.
 # MuSig2 on non-secp256k1 curves: a verification fork
 
 Tests one claim made on [Delving Bitcoin 3338#7](https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338)
