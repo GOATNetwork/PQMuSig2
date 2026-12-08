@@ -1,0 +1,1 @@
+{"$message_type":"unused_extern","lint_level":"force-warn","unused_extern_names":["elliptic_curve","ff","group","hex","k256","musig2_generic","p256","p384","primeorder","sha2","sha3"]}
