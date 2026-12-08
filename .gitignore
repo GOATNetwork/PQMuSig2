@@ -1,0 +1,8 @@
+# Verification harness: MuSig2 across curves
+
+Curve constants are generated, not committed, so the repo stays reproducible
+against the local OpenSSL.
+
+curve_params.json
+__pycache__/
+*.pyc
