@@ -1,10 +1,10 @@
 # PQMuSig2
 
 A fork of [musig2](https://github.com/conduition/musig2) 0.1.1 that runs the
-MuSig2 protocol on four curves — secp256k1, P-384 and P-521 — behind one
-abstracted hash layer.
+MuSig2 protocol on three curves — secp256k1 (through two backends, libsecp256k1
+and k256), P-384 and P-521 — behind one abstracted hash layer.
 
-**Read [`ADVERSARIAL.md`](ADVERSARIAL.md) before using it.** Six defects were
+**Read [`ADVERSARIAL.md`](ADVERSARIAL.md) before using it.** Eight defects were
 found and fixed; two assurance gaps remain open. The secp256k1 path is
 byte-identical to BIP-327 and is the only part with a claim to readiness. The
 P-384 and P-521 paths are measurement devices that have never met an adversary.
@@ -33,11 +33,6 @@ to secp256k1 at every point that matters. This repo built the generic version
 anyway and measured what dissolved, what did not, and what it costs in
 performance.
 
-**Read [`ADVERSARIAL.md`](ADVERSARIAL.md) first.** Six defects were found and
-fixed; two assurance gaps remain open. The secp256k1 path is BIP-327 compatible;
-the P-384 and P-521 paths are measurement devices and have never been tested
-against an adversary.
-
 ## The short answer
 
 Most of musig2 0.1.1's secp256k1 coupling is mechanical and dissolves once the
@@ -46,9 +41,9 @@ curve is a type parameter. One part does not, and it is the part that matters.
 **Dissolves:** wire widths, point serialization, the curve order.
 
 **Does not dissolve:** the hash output width. SHA-256 produces 32 bytes. A
-384-bit order needs 48; a 521-bit order needs 66. Switching to SHAKE256 changes
-the challenge, the nonce coefficient, the key aggregation coefficients and the
-nonce itself — so a wider-curve MuSig2 is a *different scheme*, not the same
+384-bit order needs 48; a 521-bit order needs 66. Switching to a wider hash
+(SHA-384 for P-384, SHAKE256 for P-521) changes the challenge, the nonce
+coefficient, the key aggregation coefficients and the nonce itself — so a wider-curve MuSig2 is a *different scheme*, not the same
 scheme with a parameter changed.
 
 ## Run
@@ -57,20 +52,24 @@ The three packages form a workspace. `vendor/musig2` is the entry point; the
 root crate holds the original width analysis, kept for reference.
 
 ```bash
-cargo test --workspace
+cargo test --workspace                       # default features: secp256k1, no rand
 
 # Full test suite across all four backends
 cd vendor/secp   && for f in secp256k1 k256 p384 p521; do \
                     cargo test --no-default-features --features $f --lib; done
-cd ../musig2     && cargo test --lib \
-                    && cargo test --features rand --test party_counts \
-                    && cargo test --no-default-features --features p521,rand \
-                         --test p521_musig2 --test party_counts
+cd ../musig2     && cargo test --features rand \
+                    && cargo test --no-default-features --features k256,rand \
+                    && for f in p384 p521; do \
+                         cargo test --no-default-features --features $f,rand --lib --tests; done
 
 # Benchmarks
 cargo bench --features rand                                       # secp256k1
 cargo bench --no-default-features --features p521,rand --bench protocol
 ```
+
+The doc examples are written for secp256k1, so the P-384 and P-521 runs skip
+them with `--lib --tests`. The tests that draw randomness need the `rand`
+feature and are skipped without it.
 
 `FOUR-CURVES.md` has the results; `PUBLISHING.md` has the reproduction notes.
 
@@ -108,8 +107,9 @@ against a 521-bit modulus, leaving the top nine bits zero; roughly 60 signatures
 recovered the key. musig2 0.1.1 on P-521 would be worse — 256 bits against 521
 leaves 265 unreachable.
 
-The fork implements both constructions and asserts they **disagree**, in a test
-named `shake256_is_a_prefix_extension_of_sha256_not_equal_to_it`, specifically to
+The fork implements both constructions and asserts they **disagree**, in
+`the_two_constructions_disagree` (and, in the analysis crate,
+`shake256_is_a_prefix_extension_of_sha256_not_equal_to_it`), specifically to
 prevent a silent switch.
 
 There is also an API-level reason they cannot be interchanged: SHA-256 implements
@@ -162,9 +162,9 @@ still matter.
 ## What this is not
 
 **It is not production software, and it should not be published as a library.**
-Six defects were found and fixed. Two assurance gaps remain open, and one is
+Eight defects were found and fixed. Two assurance gaps remain open, and one is
 disqualifying on its own: none of the wide-curve paths has been tested against an
-adversary. `ADVERSARIAL.md` records all eight; `PUBLISHING.md` explains why
+adversary. `ADVERSARIAL.md` records all ten; `PUBLISHING.md` explains why
 the answer is not yet.
 
 The secp256k1 path is byte-identical to BIP-327 and is the only part with a
@@ -176,22 +176,22 @@ generically confirmed it rather than changed it.
 
 An earlier revision of this section said the protocol was not implemented here.
 That stopped being true: `vendor/musig2` now signs and verifies on all four
-backends, including full multi-party sessions at 2 through 21 parties.
+backends, including full multi-party sessions at 2, 3, 5, 7, 11, 13, 17 and 21
+parties.
 
 ## The larger point
 
-The three audit documents describe couplings below the crate: Taproot sighashing
+The audit of the crate BitVM2 uses found couplings below it: Taproot sighashing
 and witness format, deterministic nonces folded into a consensus hash, BIP-32 key
-derivation. Those are consensus-level and protocol-level constraints respectively.
+derivation. Those are consensus-level and protocol-level constraints.
 
 No amount of retargeting musig2 addresses them. Any proposal that frames "port
 MuSig2 to P-521" as a library upgrade is missing the layer that matters.
 
 ## License
 
-Upstream is **Unlicense** (public domain) for both `musig2` 0.1.1 and `secp`
-0.3.0. This fork has no `LICENSE` file yet — see `PUBLISHING.md`, which is one
-of the things blocking publication.
+**Unlicense** (public domain), matching upstream: both `musig2` 0.1.1 and `secp`
+0.3.0 are Unlicense. See `LICENSE`, and `NOTICE` for attribution.
 
 An earlier revision of this section claimed "MIT OR Apache-2.0". That was never
 true and contradicted the vendored crates' own manifests.

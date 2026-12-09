@@ -4,7 +4,7 @@ What it would take to publish, and why the current answer is *not yet*.
 
 ## The short answer
 
-Do not publish a version. The six conformance and correctness defects recorded
+Do not publish a version. The eight conformance and correctness defects recorded
 in `ADVERSARIAL.md` are fixed. Two assurance gaps are not, and one of them is
 disqualifying on its own: **the fork has never been tested against an
 adversary.**
@@ -22,27 +22,18 @@ honest about what it is.
 
 ## What blocks publication
 
-### 1. No LICENSE file
+### 1. ~~No LICENSE file~~ Resolved
 
-The repo root has none. Both vendored crates are **Unlicense** (public domain):
+The repo root now carries `LICENSE`: Unlicense, matching both vendored crates:
 
 ```
 vendor/musig2/Cargo.toml:37:license = "Unlicense"
 vendor/secp/Cargo.toml:26:license  = "Unlicense"
 ```
 
-Unlicense imposes no obligations, so inheriting it is straightforward. But the
-fork must still say what it is. Two options:
-
-- **Unlicense**, matching upstream. Simplest, and consistent with the code it
-  derives from.
-- **A permissive license with attribution**, if the fork wants a copyright
-  statement. Then upstream's Unlicense status must be noted, since Unlicense
-  gives you nothing to attribute *to* legally — only ethically.
-
-Either way the fork should record that it derives from
-`conduition/musig2` 0.1.1 and `secp` 0.3.0. Right now the vendored sources carry
-no SPDX or copyright headers at all, so provenance lives only in `Cargo.toml`.
+`NOTICE` and `PROVENANCE.md` record that the fork derives from
+`conduition/musig2` 0.1.1 and `secp` 0.3.0. The vendored sources still carry no
+SPDX or copyright headers.
 
 ### 2. The fixes changed behaviour, and landed as one batch
 
@@ -62,7 +53,7 @@ None of the six is exploitable for key recovery. That is argued in
 
 ### 3. No adversarial testing
 
-`ADVERSARIAL.md` defect 6. The fork has never been tested for:
+`ADVERSARIAL.md` defect 8. The fork has never been tested for:
 
 - nonce reuse, the classic MuSig2 key-recovery attack
 - rogue-key attacks, where a signer cancels another's coefficient
@@ -71,7 +62,7 @@ None of the six is exploitable for key recovery. That is argued in
 - fuzzing of the decode paths
 
 Correctness testing is extensive — full sessions at 2, 3, 5, 7, 11, 13, 17 and
-21 parties across four curves. None of that touches an adversary.
+21 parties across four backends. None of that touches an adversary.
 
 This is the gating item. Until it is addressed, no statement about safety is
 available, and publishing implies one.
@@ -96,13 +87,13 @@ The minimum honest package:
 3. A `LICENSE` file, and provenance noting the two upstream crates.
 4. No semantic version. A date-stamped commit, or `0.0.0`.
 5. The defect list in the README, not only in a linked file. Readers who do not
-   open the link should still learn that four defects are open.
+   open the link should still learn that two defects are open.
 
 ## What a defensible release path looks like
 
 In order, because each step depends on the previous:
 
-1. ~~Fix defects 1–6.~~ **Done.**
+1. ~~Fix defects 1–6, 9 and 10.~~ **Done.**
 2. ~~Decide the P-384 hash.~~ **Done** — SHA-384, the approved pairing.
 3. ~~Pick a license.~~ **Done** — Unlicense, matching upstream.
 4. **Add the adversarial tests.** Nonce reuse and rogue-key first; those are the

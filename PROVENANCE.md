@@ -43,7 +43,7 @@ repository with the source named, which is what this is.
 | `Point::serialize` | per-backend widths; P-521 compressed at 67 bytes |
 | `Point::serialize_xonly` | per-backend widths |
 | `Point::lift_x` | per-backend decompression |
-| `reduce_from` | per-backend, delegating to `elliptic-curve`'s `Reduce` |
+| `reduce_from` | per-backend: `MaybeScalar` delegates to `elliptic-curve`'s `Reduce`; `Scalar` computes `(z mod (n-1)) + 1` with `crypto-bigint` |
 | Test modules | secp256k1-specific modules gated per backend, each with a comment |
 
 The reduction paths for P-384 and P-521 defer to `elliptic-curve` rather than
@@ -55,12 +55,12 @@ trade, recorded in `ADVERSARIAL.md`.
 | Area | Change |
 |---|---|
 | `widths` module | new; derives every wire width from the backend |
-| `hash` module | new `Hasher` trait, `Sha384Hasher`, `Sha512Hasher`, `hasher_for_order` |
+| `hash` module | new `Hasher` trait with SHA-256, SHA-384, SHA-512 and SHAKE256 implementations, and `hasher_for_order` |
 | Hash call sites | 10 sites routed through the abstraction |
 | `hash_pubkeys` | was hardcoded to SHA-256; now derives |
 | Nonce binding | length prefixes were hardcoded 33/32; now derive |
 | Wire serialization | four hardcoded widths fixed |
-| Taproot tweak | gated to `secp256k1` |
+| Taproot tweak | gated to the secp256k1 curve (`secp256k1` and `k256` backends) |
 | Backends | `p384` and `p521` features |
 
 The public API is unchanged. No new types, no renamed functions, no altered
@@ -86,7 +86,7 @@ confirmed it rather than changed it.
 
 ## Known defects
 
-See `ADVERSARIAL.md`. Six defects were found and fixed; two assurance gaps
+See `ADVERSARIAL.md`. Eight defects were found and fixed; two assurance gaps
 remain open. The fixed defects changed output on P-384 and P-521, so signatures
 produced by earlier builds of those backends are incompatible.
 

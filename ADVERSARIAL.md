@@ -26,14 +26,19 @@ nonce range is.
 | 6 | P-521 points serialized uncompressed | correctness | no | **fixed** |
 | 7 | P-521 reduction not constant-time-audited | assurance | unknown | open |
 | 8 | No adversarial testing beyond happy path | assurance | unknown | open |
+| 9 | `Scalar::reduce_from` panics on wide curves | correctness | panic on a chosen input | **fixed** |
+| 10 | `sufficient_for` ignored a fixed hasher's width | API hazard | no | **fixed** |
 
-None of 1–6 is a key-recovery or nonce-leak defect. That is a claim, not a
+None of 1–6, 9 or 10 is a key-recovery or nonce-leak defect. That is a claim, not a
 hope, and each entry below states the reasoning.
 
 Defects 5 and 6 were found *after* the first draft of this record, by writing
 tests rather than by reading code. That is worth stating plainly: the record
 was not complete when written, and the gaps were in the same defect class as
 the ones already recorded.
+
+Defects 9 and 10 were found in a review on 2026-12-09, along with a regression
+in the fix for defect 4. The record was incomplete a second time.
 
 ---
 
@@ -175,135 +180,13 @@ tweaked key that no Bitcoin consensus rule will recognise.
 **What it is.** An API hazard. A caller who ported secp256k1 code to P-521 gets
 a compile success and a semantically void result. The failure is silent.
 
-**Status** fixed. Both are now `#[cfg(feature = "secp256k1")]`, so a port of
-secp256k1 code to a wide curve fails to compile rather than succeeding into a
+**Status** fixed, then corrected. The first fix gated both on
+`#[cfg(feature = "secp256k1")]`, which names a backend rather than the curve. It
+removed them from the `k256` backend, which is also secp256k1, and the `k256`
+build's own unit tests stopped compiling. They are now gated on
+`not(any(feature = "p384", feature = "p521"))`: both secp256k1 backends keep
+them, and a port to a wide curve fails to compile rather than succeeding into a
 void tweak.
-
----
-
-## 5. P-384 and P-521 reduction is not constant-time audited
-
-**Location** `vendor/secp/src/scalars.rs`, the `reduce_from_p384` and
-`reduce_from_p521` paths.
-
-The original `secp` crate hand-rolls a constant-time reduction circuit. This
-fork defers to `elliptic-curve`'s `Reduce` instead, because porting the circuit
-was out of scope.
-
-**What is known.** The `p521` crate's own documentation states:
-
-> The elliptic curve arithmetic contained in this crate has never been
-> independently audited! ... it has not been thoroughly assessed to ensure that
-> generated assembly is constant time on common CPU architectures.
-
-That caveat is RustCrypto's, and it applies to every curve crate. It is
-reproduced here because this fork's *reduction* path adds a second layer on top
-of it.
-
-**What is not known.** Whether the generated code is constant-time. No unit
-test can determine this; it requires measurement or audit.
-
-**Status** open. Unresolved, and not resolvable by testing.
-
----
-
-## 6. Testing is happy-path only
-
-The fork tests correctness, not adversarial behaviour. What exists:
-
-- full protocol sessions at 2, 3, 5, 7, 11, 13, 17, 21 parties on four curves
-- wrong message and wrong key rejected
-- aggregate key depends on party set and party order
-- hash selection covers the backend order
-- the P-521 order constant pinned against its hex
-
-What does not exist:
-
-- **nonce reuse**, which is the classic MuSig2 key-recovery attack
-- **rogue-key attacks**, where a signer chooses a key to cancel another's
-  coefficient
-- **invalid-curve and point-compression attacks** on the decompression paths
-- **fault and side-channel** analysis
-- **fuzzing** of the decode paths
-
-The absence is recorded rather than excused. A fork that has not been tested
-against these says nothing about whether it is vulnerable, and publishing it
-without saying so would misrepresent the risk.
-
----
-
-## Test-vector provenance, and a coverage gap
-
-`vendor/musig2/src/test_vectors/` holds eight files that the vector-driven tests
-read via `include_bytes!`. Their provenance is worth stating, because it is not
-what the directory name suggests.
-
-**Upstream musig2 0.1.1 ships no test vectors.** The published crate contains no
-`test_vectors/` directory. The correct vectors are at the `v0.1.1` git tag, which
-is a documented trap: anyone fetching the crate rather than the tag gets nothing.
-
-The vectors in use here come from a Python reference harness written during the
-original investigation. They are not upstream's.
-
-**Three of the eight are smaller than the harness produced.** For
-`key_agg_vectors.json`, the vendor copy has 7 pubkeys and 4 valid cases against
-the harness's 8 and 5; `sig_agg_vectors.json` and `tweak_vectors.json` differ
-similarly. Which set is correct is not established.
-
-All vector tests pass against the vendor copy on secp256k1, including the BIP-340
-CSV, so the fork is self-consistent. But self-consistency against a vector set of
-uncertain provenance is weaker than it looks: if a vector is wrong, a test
-asserting it will pass and prove nothing.
-
-The honest statement is that the fork's vector coverage is narrower than it could
-be and its provenance is not upstream's. Neither fact was recorded until now.
-
-## What was found and fixed during development
-
-Recorded because the pattern matters more than the incidents.
-
-**A transcribed constant was wrong.** The P-521 group order was written into
-`secp` off by one byte throughout, because a leading `01` was read as padding.
-Caught by a test that pins the constant against its hex. Now
-`p521_tests::the_order_constant_matches_its_hex`.
-
-**A library flag was read as a mathematical fact.** This fork claimed P-521
-"has no point compression" in eight places, on the strength of the `p521`
-crate's `PointCompression = false`. That flag controls which form
-`EncodedPoint` emits. The curve's field prime is 2^521 - 1, which is 3 mod 4,
-so SEC1 compression works — a 67-byte encoding against 133. Verified by
-round-tripping the generator through a hand-built compressed encoding. Now
-`p521_tests::p521_supports_point_compression`.
-
-**A crate was declared not to exist.** Three documents stated that no RustCrypto
-crate exposes secp521r1 with the `elliptic-curve` trait surface. The `p521`
-crate has existed since 2018. The real obstacle was version skew, which is a
-different and much smaller problem.
-
-The lesson common to all three: an assertion was written down, repeated across
-documents, and treated as established. Each was wrong, and each was wrong in
-the same way — a claim survived because nothing checked it against a source.
-
----
-
-## Recommendations before anyone builds on this
-
-1. **Do not use the P-384 or P-521 backends for anything with value at risk.**
-   They are measurement devices. The secp256k1 path is byte-identical to
-   BIP-327 and is the only one with a claim to production readiness.
-
-2. **Fix defects 1, 2 and 4 before any release.** All three change behaviour on
-   the wide curves, so they must land together with a version bump, not
-   separately.
-
-3. **Decide defect 3 deliberately.** SHAKE256@48 works; SHA-384 is approved.
-   Either is defensible. The current state is neither, by accident.
-
-4. **Treat defect 6 as the gating item.** Until nonce-reuse and rogue-key
-   behaviour is tested, no conclusion about safety is available.
-
-5. **Do not publish a version number.** This is a working fork with known
-   open defects. A release implies a stability claim the code does not support.
 
 ---
 
@@ -372,10 +255,190 @@ the first byte is a SEC1 compressed marker.
 
 ---
 
+## 7. P-384 and P-521 reduction is not constant-time audited
+
+**Location** `vendor/secp/src/scalars.rs`, the `reduce_from_p384` and
+`reduce_from_p521` paths.
+
+The original `secp` crate hand-rolls a constant-time reduction circuit. This
+fork defers to `elliptic-curve`'s `Reduce` instead, because porting the circuit
+was out of scope.
+
+**What is known.** The `p521` crate's own documentation states:
+
+> The elliptic curve arithmetic contained in this crate has never been
+> independently audited! ... it has not been thoroughly assessed to ensure that
+> generated assembly is constant time on common CPU architectures.
+
+That caveat is RustCrypto's, and it applies to every curve crate. It is
+reproduced here because this fork's *reduction* path adds a second layer on top
+of it.
+
+**What is not known.** Whether the generated code is constant-time. No unit
+test can determine this; it requires measurement or audit.
+
+`Scalar::reduce_from` on these curves now goes through `crypto-bigint`'s
+`rem` (defect 9), which that crate documents as constant-time in the dividend
+for a fixed modulus. The same caveat applies to it.
+
+**Status** open. Unresolved, and not resolvable by testing.
+
+---
+
+## 8. Testing is happy-path only
+
+The fork tests correctness, not adversarial behaviour. What exists:
+
+- full protocol sessions at 2, 3, 5, 7, 11, 13, 17, 21 parties on four curves
+- wrong message and wrong key rejected
+- aggregate key depends on party set and party order
+- hash selection covers the backend order
+- the P-521 order constant pinned against its hex
+
+What does not exist:
+
+- **nonce reuse**, which is the classic MuSig2 key-recovery attack
+- **rogue-key attacks**, where a signer chooses a key to cancel another's
+  coefficient
+- **invalid-curve and point-compression attacks** on the decompression paths
+- **fault and side-channel** analysis
+- **fuzzing** of the decode paths
+
+The absence is recorded rather than excused. A fork that has not been tested
+against these says nothing about whether it is vulnerable, and publishing it
+without saying so would misrepresent the risk.
+
+---
+
+## 9. `Scalar::reduce_from` panics on the wide curves
+
+**Location** `vendor/secp/src/scalars.rs`, `Scalar::reduce_from` under `p384`
+and `p521`
+
+The documented contract, inherited from upstream, is `(z mod (n-1)) + 1`: a
+non-zero scalar for every input. The secp256k1 path does that. The P-384 and
+P-521 paths computed `(z mod n) + 1` and unwrapped it, which is zero whenever
+`z mod n = n-1`, so the call panicked on that input class. `n-1` itself is one
+such input on both curves, and on P-521 so is `2n-1`, since a 66-byte input
+reaches past `2n`.
+
+**How it was found.** In review, by reading the wide-curve branches against the
+secp256k1 one, then confirmed by feeding `n-1` to the P-521 build.
+
+**What it enables.** Nothing in the protocol: `musig2` calls
+`MaybeScalar::reduce_from`, never `Scalar::reduce_from`. A direct caller of
+`secp` that passes attacker-chosen bytes can be made to panic. A random input
+hits the bad class with probability about `1/n`.
+
+**Status** fixed. Both paths now compute `z mod (n-1)` with `crypto-bigint`'s
+`rem` and add one. `reduce_from_matches_exact_vectors`, in `p384_tests` and
+`p521_tests`, pins `MaybeScalar::reduce_from` and `Scalar::reduce_from` against
+values computed independently: `0`, `1`, `n-2`, `n-1`, `n`, `n+1` and the
+all-ones input on both curves, plus `2n+1` and `127n+3` on P-521, which check
+that the 528-bit input is reduced fully.
+
+---
+
+## 10. `sufficient_for` ignored a fixed-output hasher's width
+
+**Location** `vendor/musig2/src/hash.rs`, the default `Hasher::sufficient_for`
+
+The check compared the requested width against the order and nothing else, so
+`Sha256Hasher.sufficient_for(521, 66)` returned `true` although SHA-256 cannot
+produce 66 bytes. The check meant to catch the PuTTY pairing at the type level
+accepted it whenever the caller asked for enough bytes.
+
+**What it enables.** Nothing at present. `hasher_for_order` never pairs a fixed
+hash with an order wider than its output, and the fixed hashers assert on an
+oversized request. The hazard was a caller trusting `sufficient_for` to vet a
+hasher of its own choosing.
+
+**Status** fixed. A fixed-output hasher is now sufficient only when `out_len` is
+within its width. `sufficiency_table` asserts that SHA-256 and SHA-512 are
+refused for a 521-bit order at 66 bytes.
+
+---
+
+## Test-vector provenance, and a coverage gap
+
+`vendor/musig2/src/test_vectors/` holds eight files that the vector-driven tests
+read via `include_bytes!`. Their provenance is worth stating, because it is not
+what the directory name suggests.
+
+**Upstream musig2 0.1.1 ships no test vectors.** The published crate contains no
+`test_vectors/` directory. The correct vectors are at the `v0.1.1` git tag, which
+is a documented trap: anyone fetching the crate rather than the tag gets nothing.
+
+The vectors in use here come from a Python reference harness written during the
+original investigation. They are not upstream's.
+
+**Three of the eight are smaller than the harness produced.** For
+`key_agg_vectors.json`, the vendor copy has 7 pubkeys and 4 valid cases against
+the harness's 8 and 5; `sig_agg_vectors.json` and `tweak_vectors.json` differ
+similarly. Which set is correct is not established.
+
+All vector tests pass against the vendor copy on secp256k1, including the BIP-340
+CSV, so the fork is self-consistent. But self-consistency against a vector set of
+uncertain provenance is weaker than it looks: if a vector is wrong, a test
+asserting it will pass and prove nothing.
+
+The honest statement is that the fork's vector coverage is narrower than it could
+be and its provenance is not upstream's. Neither fact was recorded until now.
+
+## What was found and fixed during development
+
+Recorded because the pattern matters more than the incidents.
+
+**A transcribed constant was wrong.** The P-521 group order was written into
+`secp` off by one byte throughout, because a leading `01` was read as padding.
+Caught by a test that pins the constant against its hex. Now
+`p521_tests::the_order_constant_matches_its_hex`.
+
+**A library flag was read as a mathematical fact.** This fork claimed P-521
+"has no point compression" in eight places, on the strength of the `p521`
+crate's `PointCompression = false`. That flag controls which form
+`EncodedPoint` emits. The curve's field prime is 2^521 - 1, which is 3 mod 4,
+so SEC1 compression works — a 67-byte encoding against 133. Verified by
+round-tripping the generator through a hand-built compressed encoding. Now
+`p521_tests::p521_supports_point_compression`.
+
+**A crate was declared not to exist.** Three documents stated that no RustCrypto
+crate exposes secp521r1 with the `elliptic-curve` trait surface. The `p521`
+crate has existed since 2018. The real obstacle was version skew, which is a
+different and much smaller problem.
+
+The lesson common to all three: an assertion was written down, repeated across
+documents, and treated as established. Each was wrong, and each was wrong in
+the same way — a claim survived because nothing checked it against a source.
+
+---
+
+## Recommendations before anyone builds on this
+
+1. **Do not use the P-384 or P-521 backends for anything with value at risk.**
+   They are measurement devices. The secp256k1 path is byte-identical to
+   BIP-327 and is the only one with a claim to production readiness.
+
+2. ~~**Fix defects 1, 2 and 4 before any release.**~~ Done, together, as they
+   had to be: all three change behaviour on the wide curves.
+
+3. ~~**Decide defect 3 deliberately.**~~ Done: P-384 selects SHA-384, the
+   approved pairing.
+
+4. **Treat defect 8 as the gating item.** Until nonce-reuse and rogue-key
+   behaviour is tested, no conclusion about safety is available.
+
+5. **Do not publish a version number.** This is a working fork with known
+   open defects. A release implies a stability claim the code does not support.
+
+---
+
 ## What the fixes changed
 
 Defects 1, 2, 3, 5 and 6 change output or behaviour on P-384 and P-521. Any
 signature produced by an earlier build of those backends is incompatible.
+Defect 9 changes `Scalar::reduce_from` on those curves for inputs at or above
+`n-1`; `musig2` does not call it, so signatures are unaffected.
 
 secp256k1 is unchanged throughout, which is the property that matters most: the
 BIP-327 compatibility test still passes, and
