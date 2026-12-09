@@ -1,5 +1,5 @@
 use crate::errors::{SigningError, VerifyError};
-use crate::{AggNonce, KeyAggContext, PubNonce, SecNonce};
+use crate::{AggNonce, KeyAggContext, Keypair, PubNonce, SecNonce};
 
 use secp::{MaybePoint, MaybeScalar, Point, Scalar, G};
 
@@ -52,15 +52,16 @@ pub fn compute_challenge_hash_tweak<S: From<MaybeScalar>>(
 /// If this check fails, this function returns [`SigningError::SelfVerifyFail`].
 pub fn sign_partial_adaptor<T: From<PartialSignature>>(
     key_agg_ctx: &KeyAggContext,
-    seckey: impl Into<Scalar>,
+    seckey: impl Into<Keypair>,
     secnonce: SecNonce,
     aggregated_nonce: &AggNonce,
     adaptor_point: impl Into<MaybePoint>,
     message: impl AsRef<[u8]>,
 ) -> Result<T, SigningError> {
     let adaptor_point: MaybePoint = adaptor_point.into();
-    let seckey: Scalar = seckey.into();
-    let pubkey = seckey.base_point_mul();
+    let keypair: Keypair = seckey.into();
+    let seckey: Scalar = keypair.seckey();
+    let pubkey: Point = keypair.pubkey();
 
     // As a side-effect, looking up the cached key coefficient also confirms
     // the individual key is indeed part of the aggregated key.
@@ -128,7 +129,7 @@ pub fn sign_partial_adaptor<T: From<PartialSignature>>(
 /// If this check fails, this function returns [`SigningError::SelfVerifyFail`].
 pub fn sign_partial<T: From<PartialSignature>>(
     key_agg_ctx: &KeyAggContext,
-    seckey: impl Into<Scalar>,
+    seckey: impl Into<Keypair>,
     secnonce: SecNonce,
     aggregated_nonce: &AggNonce,
     message: impl AsRef<[u8]>,

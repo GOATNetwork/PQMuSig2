@@ -1,7 +1,7 @@
 # Performance across curves
 
-Measurements from `musig2/benches/curves.rs`, run with criterion on main after
-the ciphersuites (9798e82): one pinned core of a shared Xeon Platinum 8375C,
+Measurements from `musig2/benches/curves.rs`, run with criterion after the fixes
+at the end of this document: one pinned core of a shared Xeon Platinum 8375C,
 rustc 1.100, 2026-12-09. Reproduce with:
 
 ```bash
@@ -19,15 +19,15 @@ done
 
 | Operation | libsecp256k1 | k256 | P-384 | P-521 | P-384 ÷ k256 | P-521 ÷ k256 |
 |---|---:|---:|---:|---:|---:|---:|
-| `sign_solo` | 67.178 µs | 153.24 µs | 1.7326 ms | 1.9683 ms | **11.3×** | **12.8×** |
-| `verify_single` | 92.942 µs | 161.25 µs | 2.2163 ms | 2.2162 ms | **13.7×** | **13.7×** |
-| `key_agg_4` | 138.77 µs | 300.27 µs | 3.9985 ms | 4.4150 ms | **13.3×** | **14.7×** |
-| `hash_sha256_32` | 245.08 ns | 232.37 ns | 246.16 ns | 233.54 ns | 1.06× | 1.01× |
-| `hash_shake256_48` | 1.2110 µs | 1.1266 µs | 1.1570 µs | 1.1088 µs | 1.03× | 0.98× |
-| `hash_boxed_dispatch` | 237.07 ns | 255.40 ns | 539.00 ns | 1.2747 µs | 2.11× | 4.99× |
+| `sign_solo` | 36.840 µs | 75.271 µs | 848.32 µs | 964.51 µs | **11.3×** | **12.8×** |
+| `verify_single` | 83.626 µs | 169.60 µs | 2.0096 ms | 2.0522 ms | **11.8×** | **12.1×** |
+| `key_agg_4` | 132.99 µs | 303.95 µs | 3.6394 ms | 3.8974 ms | **12.0×** | **12.8×** |
+| `hash_sha256_32` | 231.78 ns | 236.30 ns | 232.62 ns | 230.00 ns | 0.98× | 0.97× |
+| `hash_shake256_48` | 1.1070 µs | 1.1643 µs | 1.1879 µs | 1.1549 µs | 1.02× | 0.99× |
+| `hash_boxed_dispatch` | 233.31 ns | 240.12 ns | 477.97 ns | 1.0926 µs | 1.99× | 4.55× |
 
-Times are criterion medians. The libsecp256k1 column was measured after the
-context fix described at the end of this document. k256 is the like-for-like
+Times are criterion medians. `sign_solo` signs with a `Keypair`, so the public
+key is derived once rather than per signature. k256 is the like-for-like
 baseline: it, `p384` and
 `p521` are all RustCrypto crates. The hash rows are not directly comparable
 across curves: `hash_boxed_dispatch` selects SHA-256 on secp256k1, SHA-384 on
@@ -40,9 +40,9 @@ protocol no longer calls that module; it hashes through
 
 ### 1. The trait abstraction costs nothing
 
-On secp256k1, `hash_boxed_dispatch` (237.07 ns) and `hash_sha256_32` (245.08 ns)
-are within 3% of each other, and the dispatched one is the faster: noise.
-Dynamic dispatch through `Box<dyn Hasher>` is not measurable at this scale.
+On secp256k1, `hash_boxed_dispatch` (233.31 ns) and `hash_sha256_32` (231.78 ns)
+are within 0.7% of each other. Dynamic dispatch through `Box<dyn Hasher>` is not
+measurable at this scale.
 
 That matters because the abstraction buffers the message rather than streaming
 into SHA-256's internal state, which costs a copy per update. For the volumes
@@ -52,8 +52,8 @@ dispatch on top of it is too.
 ### 2. P-384 is an order of magnitude slower, not 1.5×
 
 Scalar width grows 1.5× (32 to 48 bytes). Signing time grows **11.3×** against
-k256, and verification **13.7×**. P-521 widens scalars 2.06× and costs
-12.8× to sign and 13.7× to verify.
+k256, and verification **11.8×**. P-521 widens scalars 2.06× and costs
+12.8× to sign and 12.1× to verify.
 
 An earlier revision blamed the gap on the vendored `secp` fork doing
 unoptimised double-and-add. That was wrong: the P-384 and P-521 backends
@@ -68,10 +68,10 @@ same attention secp256k1 has had for fifteen years.
 
 ### 3. SHAKE256 is not free either
 
-`hash_shake256_48` runs at 1.11–1.21 µs against SHA-256's 0.23–0.25 µs, roughly
+`hash_shake256_48` runs at 1.11–1.19 µs against SHA-256's 0.23–0.24 µs, roughly
 5× slower for the same input. That is the price of a variable-width XOF. On
 P-521 it is paid on every hash in the protocol: challenge, nonce, coefficients.
-P-384's suite uses SHA-384 instead, at 539 ns in `hash_boxed_dispatch`.
+P-384's suite uses SHA-384 instead, at 478 ns in `hash_boxed_dispatch`.
 
 For a scheme that hashes dozens of times per signature, this is not a rounding
 error. It is part of why the hash switch cannot be treated as a parameter change.
@@ -83,16 +83,16 @@ integration test:
 
 ```
 musig2
-  secp256k1  lib 45 passed        protocol e2e 5 passed
-  k256       lib 45 passed        protocol e2e 5 passed
-  P-384      lib 20 passed        solo e2e 5 passed   protocol e2e 6 passed
-  P-521      lib 20 passed        solo e2e 6 passed   protocol e2e 4 passed
+  secp256k1  lib 50 passed        protocol e2e 5 passed
+  k256       lib 50 passed        protocol e2e 5 passed
+  P-384      lib 24 passed        solo e2e 5 passed   protocol e2e 6 passed
+  P-521      lib 24 passed        solo e2e 6 passed   protocol e2e 4 passed
 
 secp
-  secp256k1  16 passed
-  k256       18 passed
-  p384       12 passed
-  p521       14 passed
+  secp256k1  18 passed
+  k256       20 passed
+  p384       14 passed
+  p521       16 passed
 ```
 
 The P-384 and P-521 lib counts are lower than secp256k1's because the crate's
@@ -173,4 +173,41 @@ A `const` is inlined at every use, so each use got its own `Lazy` and ran
 fork now. On libsecp256k1, `sign_solo` fell from 164.90 µs to 67.178 µs,
 `verify_single` from 203.04 µs to 92.942 µs and a 2-of-2 session from 2.1611 ms
 to 1.0641 ms. The other backends never touch the context.
+
+## Two redundant multiplications
+
+With the context fixed, the profile showed work that did not need doing:
+
+- **`MaybeScalar * G` multiplied the generator as an ordinary point.** `secp`
+  routed it through the generic `Point * Scalar` path, which skips
+  libsecp256k1's precomputed generator table. `verify_single` computes `s·G`
+  this way, and so do `verify_partial` and signature aggregation. Upstream
+  secp 0.7.0 does the same. It now calls `base_point_mul`.
+- **Signing derived the public key every time.** `sign_solo` needs it for
+  BIP-340, and `sign_partial` needs it for BIP-327's check that the secret nonce
+  belongs to the signer. Both recomputed `seckey·G` on every call, and nonce
+  generation did too. A new `Keypair` carries the public key, derived once at
+  construction; every signing and nonce function takes `impl Into<Keypair>`, so
+  a bare secret key still works and pays as before. The BIP-327 check stays: it
+  compares the secret nonce's key with the keypair's.
+
+Per operation on libsecp256k1, fixed-base and variable-base multiplications
+went from 2 and 0 to 1 and 0 for `sign_solo`, from 0 and 2 to 1 and 1 for
+`verify_single`, and from 12 and 15 to 12 and 11 for a 2-of-2 session.
+
+Old and new were timed interleaved, five runs each with the same harness, to
+keep the shared machine's load out of the comparison. Speedup of the faster run
+of each:
+
+| | `sign_solo` | `verify_single` | 2-of-2 session |
+|---|---:|---:|---:|
+| libsecp256k1 | 1.72× | 1.11× | 1.18× |
+| k256 | 1.98× | 1.01× | 1.11× |
+| P-384 | 1.91× | 1.12× | 1.16× |
+| P-521 | 2.00× | 1.03× | 1.15× |
+
+Signing gets 1.7–2.0× faster on every backend. Verification gains where a
+generator table exists: libsecp256k1 has one. The RustCrypto backends as built
+here do not, so for them `s·G` costs about the same either way, and their
+1.01–1.12× is close to the noise.
 

@@ -28,12 +28,13 @@ use musig2::secp::Scalar;
 fn bench_solo(c: &mut Criterion) {
     let seckey = Scalar::random(&mut rand::rngs::OsRng);
     let message = b"benchmark message for musig2 curve comparison";
-    let pubkey = seckey.base_point_mul();
+    let keypair = musig2::Keypair::new(seckey);
+    let pubkey = keypair.pubkey();
 
     c.bench_function("sign_solo", |b| {
         b.iter(|| {
             let lifted: musig2::LiftedSignature =
-                musig2::sign_solo(seckey, message, &mut rand::rngs::OsRng);
+                musig2::sign_solo(keypair, message, &mut rand::rngs::OsRng);
             black_box(lifted)
         })
     });

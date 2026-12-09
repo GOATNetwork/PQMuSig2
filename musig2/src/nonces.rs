@@ -1,5 +1,5 @@
 use crate::errors::DecodeError;
-use crate::BinaryEncoding;
+use crate::{BinaryEncoding, Keypair};
 
 use secp::{MaybePoint, MaybeScalar, Point, Scalar, G};
 
@@ -93,7 +93,7 @@ fn extra_input_length_check<T: AsRef<[u8]>>(extra_inputs: &[T]) {
 /// of [`SecNonceBuilder`].
 #[derive(Clone, Default)]
 pub struct SecNonceSpices<'ns> {
-    pub(crate) seckey: Option<Scalar>,
+    pub(crate) seckey: Option<Keypair>,
     pub(crate) message: Option<&'ns dyn AsRef<[u8]>>,
     pub(crate) extra_inputs: Vec<&'ns dyn AsRef<[u8]>>,
 }
@@ -107,7 +107,7 @@ impl<'ns> SecNonceSpices<'ns> {
     /// Add the secret key you intend to sign with to the spice rack.
     /// This must be the secret key which will be used to sign with,
     /// otherwise a validation error will occur later.
-    pub fn with_seckey(self, seckey: impl Into<Scalar>) -> SecNonceSpices<'ns> {
+    pub fn with_seckey(self, seckey: impl Into<Keypair>) -> SecNonceSpices<'ns> {
         SecNonceSpices {
             seckey: Some(seckey.into()),
             ..self
@@ -298,14 +298,14 @@ impl<'snb> SecNonceBuilder<'snb> {
              -with-verifiably-deterministic-nonces-27424b5df9d6#e3b6)"]
     pub fn from_seckey(
         nonce_seed: impl Into<NonceSeed>,
-        seckey: impl Into<Scalar>,
+        seckey: impl Into<Keypair>,
     ) -> SecNonceBuilder<'snb> {
         let NonceSeed(nonce_seed_bytes) = nonce_seed.into();
-        let seckey = seckey.into();
+        let keypair: Keypair = seckey.into();
         SecNonceBuilder {
             nonce_seed_bytes,
-            pubkey: seckey * G,
-            seckey: Some(seckey),
+            pubkey: keypair.pubkey(),
+            seckey: Some(keypair.seckey()),
             aggregated_pubkey: None,
             message: None,
             extra_inputs: Vec::new(),
@@ -369,9 +369,9 @@ impl<'snb> SecNonceBuilder<'snb> {
     /// `spices`, it will also derive the signing public key and override the public
     /// key given in [`SecNonceBuilder::from_pubkey`] or derived in [`SecNonceBuilder::from_seckey`].
     pub fn with_spices(mut self, spices: SecNonceSpices<'snb>) -> SecNonceBuilder<'snb> {
-        if let Some(seckey) = spices.seckey {
-            self.seckey = Some(seckey);
-            self.pubkey = seckey * G;
+        if let Some(keypair) = spices.seckey {
+            self.seckey = Some(keypair.seckey());
+            self.pubkey = keypair.pubkey();
         }
 
         self.message = spices.message.map(|msg| msg.as_ref()).or(self.message);
@@ -519,7 +519,7 @@ impl SecNonce {
     /// See [`SecNonceBuilder::from_seckey`].
     pub fn build_with_seckey<'snb>(
         nonce_seed: impl Into<NonceSeed>,
-        seckey: impl Into<Scalar>,
+        seckey: impl Into<Keypair>,
     ) -> SecNonceBuilder<'snb> {
         SecNonceBuilder::from_seckey(nonce_seed, seckey)
     }
@@ -546,7 +546,7 @@ impl SecNonce {
     /// Panics if the extra input length is greater than [`u32::MAX`].
     pub fn generate(
         nonce_seed: impl Into<NonceSeed>,
-        seckey: impl Into<Scalar>,
+        seckey: impl Into<Keypair>,
         aggregated_pubkey: impl Into<Point>,
         message: impl AsRef<[u8]>,
         extra_input: impl AsRef<[u8]>,

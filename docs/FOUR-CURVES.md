@@ -9,10 +9,10 @@ verify through the same code.
 Each count is its own test, so a failure names the size that broke.
 
 ```
-secp256k1   session_of_{3,5,7,11,13,17,21}_parties  ok   (11 tests,  1.24s)
-k256        session_of_{3,5,7,11,13,17,21}_parties  ok   (11 tests,  2.58s)
-P-384       session_of_{3,5,7,11,13,17,21}_parties  ok   (11 tests, 36.94s)
-P-521       session_of_{3,5,7,11,13,17,21}_parties  ok   (11 tests, 23.28s)
+secp256k1   session_of_{3,5,7,11,13,17,21}_parties  ok   (11 tests,  0.38s)
+k256        session_of_{3,5,7,11,13,17,21}_parties  ok   (11 tests,  1.65s)
+P-384       session_of_{3,5,7,11,13,17,21}_parties  ok   (11 tests, 27.20s)
+P-521       session_of_{3,5,7,11,13,17,21}_parties  ok   (11 tests, 14.68s)
 ```
 
 Each session covers the whole protocol: key aggregation over N keys, N nonce
@@ -29,25 +29,25 @@ Three further properties hold at every count:
 - `every_signer_verifies_their_own_partial` — each of the N signers verifies
   their own partial signature
 
-Scaling is visible in the wall time: P-384 takes 36.94s for the suite against
-secp256k1's 1.24s, roughly 30x. These are `cargo test` times, an unoptimised
-build, so they do not match the release benchmarks below: P-521 is faster than
-P-384 here and slightly slower there.
+Scaling is visible in the wall time: P-384 takes 27.20s for the suite against
+secp256k1's 0.38s, roughly 70x. These are `cargo test` times, an unoptimised
+build, so they do not match the release benchmarks below: P-521 is much faster
+than P-384 here, and close to it there.
 
 ## Test results
 
 ```
 secp
-  secp256k1   16 passed
-  k256        18 passed
-  P-384       12 passed
-  P-521       14 passed
+  secp256k1   18 passed
+  k256        20 passed
+  P-384       14 passed
+  P-521       16 passed
 
 musig2
-  secp256k1   lib 45    protocol e2e 5    BIP-327 vectors 6    doc 24
-  k256        lib 45    protocol e2e 5    BIP-327 vectors 5    doc 24
-  P-384       lib 20    solo e2e 5    protocol e2e 6    suite vectors 6
-  P-521       lib 20    solo e2e 6    protocol e2e 4    suite vectors 6
+  secp256k1   lib 50    protocol e2e 5    BIP-327 vectors 6    doc 24
+  k256        lib 50    protocol e2e 5    BIP-327 vectors 5    doc 24
+  P-384       lib 24    solo e2e 5    protocol e2e 6    suite vectors 6
+  P-521       lib 24    solo e2e 6    protocol e2e 4    suite vectors 6
 
   every backend: hash selection 5, fix verification 4, wire round-trip 5,
                  party counts 11
@@ -59,20 +59,20 @@ and verification under the aggregate public key.
 
 ## Performance
 
-Criterion medians on main after the ciphersuites (9798e82), one pinned core of
-a shared Xeon Platinum 8375C, rustc 1.100, 2026-12-09. secp256k1 runs on two
-backends: libsecp256k1 (the default) and k256. The libsecp256k1 column was
-measured after the context fix in `PERFORMANCE.md`; the fix touches no other
-backend.
+Criterion medians after the fixes in `PERFORMANCE.md`, one pinned core of a
+shared Xeon Platinum 8375C, rustc 1.100, 2026-12-09. secp256k1 runs on two
+backends: libsecp256k1 (the default) and k256. Signers hold a `Keypair`, so
+the public key is derived once. The machine was shared; repeated runs moved by
+up to 20%.
 
 | Operation | libsecp256k1 | k256 | P-384 | P-521 |
 |---|---:|---:|---:|---:|
-| `sign_solo` | 67.178 µs | 153.24 µs | 1.7326 ms | 1.9683 ms |
-| `verify_single` | 92.942 µs | 161.25 µs | 2.2163 ms | 2.2162 ms |
-| `key_agg_4` | 138.77 µs | 300.27 µs | 3.9985 ms | 4.4150 ms |
-| `hash_sha256_32` | 245.08 ns | 232.37 ns | 246.16 ns | 233.54 ns |
-| `hash_shake256_66` | 1.1903 µs | 1.1241 µs | 1.1541 µs | 1.2176 µs |
-| `hash_boxed_dispatch` | 237.07 ns | 255.40 ns | 539.00 ns | 1.2747 µs |
+| `sign_solo` | 36.840 µs | 75.271 µs | 848.32 µs | 964.51 µs |
+| `verify_single` | 83.626 µs | 169.60 µs | 2.0096 ms | 2.0522 ms |
+| `key_agg_4` | 132.99 µs | 303.95 µs | 3.6394 ms | 3.8974 ms |
+| `hash_sha256_32` | 231.78 ns | 236.30 ns | 232.62 ns | 230.00 ns |
+| `hash_shake256_66` | 1.1762 µs | 1.1993 µs | 1.2383 µs | 1.1526 µs |
+| `hash_boxed_dispatch` | 233.31 ns | 240.12 ns | 477.97 ns | 1.0926 µs |
 
 `hash_boxed_dispatch` runs whichever hasher `hasher_for_order` picks: SHA-256
 on secp256k1, SHA-384 on P-384, SHAKE256 on P-521. The three hash rows measure
@@ -87,22 +87,23 @@ than solo signing. Median of each:
 
 | Stage | libsecp256k1 | k256 | P-384 | P-521 |
 |---|---:|---:|---:|---:|
-| `key_agg_once` (2 keys) | 57.172 µs | 166.56 µs | 1.9756 ms | 2.0730 ms |
-| `nonce_roundtrip` (build+publish+sum) | 182.93 µs | 515.25 µs | 5.1534 ms | 6.2878 ms |
-| `partial_sign_and_verify` | 1.2143 ms | 2.3915 ms | 30.011 ms | 31.439 ms |
-| `aggregate_and_verify` | 1.0641 ms | 2.0602 ms | 24.617 ms | 27.122 ms |
+| `key_agg_once` (2 keys) | 50.847 µs | 155.47 µs | 2.4008 ms | 2.1604 ms |
+| `nonce_roundtrip` (build+publish+sum) | 134.69 µs | 323.80 µs | 3.6323 ms | 4.2656 ms |
+| `partial_sign_and_verify` | 998.88 µs | 2.0566 ms | 28.523 ms | 27.381 ms |
+| `aggregate_and_verify` | 866.13 µs | 2.2796 ms | 23.875 ms | 23.241 ms |
 
 Each stage includes the ones before it: `partial_sign_and_verify` builds the
 nonces again, and `aggregate_and_verify` is a whole session, from nonces to a
 verified signature.
 
 The protocol stages are dominated by scalar multiplication, so the ratios track
-the solo-sign ratios: 10–13× for P-384 and 12–13× for P-521 against k256.
-Every stage costs more on P-521 than on P-384, by 5–22%.
+the solo-sign ratios: 10–15× for P-384 and 10–14× for P-521 against k256.
+P-384 and P-521 are within noise of each other: P-521 is 10% faster to
+aggregate keys here and 17% slower to build nonces.
 
 These are the numbers a real BitVM2 committee would pay per signing round, not
 per signature. The aggregation stage is the one that matters for the commit
-protocol: 1.1 ms on libsecp256k1 (2.1 ms on k256) against 27.1 ms on P-521.
+protocol: 0.87 ms on libsecp256k1 (2.3 ms on k256) against 23.2 ms on P-521.
 
 ### Hash selection is verified per backend
 
@@ -121,19 +122,18 @@ secp256k1  5 passed   k256  5 passed   p384  5 passed   p521  5 passed
 
 ### The abstraction costs nothing
 
-On secp256k1, `hash_boxed_dispatch` (237.07 ns) and `hash_sha256_32` (245.08 ns)
-differ by 3%, and the dispatched one is the faster: noise. Dynamic dispatch
-through `Box<dyn Hasher>` is not measurable at this scale, despite the
+On secp256k1, `hash_boxed_dispatch` (233.31 ns) and `hash_sha256_32` (231.78 ns)
+differ by 0.7%. Dynamic dispatch through `Box<dyn Hasher>` is not measurable at this scale, despite the
 buffered-message design costing a copy per update.
 
 ### P-521 costs little more than P-384
 
-Signing takes 1.73 ms on P-384 and 1.97 ms on P-521, 14% apart; verification
-takes 2.22 ms on both. P-521's scalars are 37% wider. Both backends multiply
+Signing takes 848 µs on P-384 and 965 µs on P-521, 14% apart; verification
+takes 2.01 ms and 2.05 ms. P-521's scalars are 37% wider. Both backends multiply
 through RustCrypto's `p384` and `p521` crates, so the closeness is those
 crates' arithmetic. This run does not profile why.
 
-`key_agg_4` grows 10%, from 4.00 ms to 4.42 ms: aggregating four keys hashes
+`key_agg_4` grows 7%, from 3.64 ms to 3.90 ms: aggregating four keys hashes
 four public keys, and each is wider.
 
 ### What these numbers are not
@@ -144,19 +144,19 @@ of that is the curves: a wider field makes every field multiplication dearer,
 and a longer scalar takes more of them. Part is how much tuning each crate has
 had. These runs do not separate the two.
 
-Neither secp256k1 backend is tuned either. k256 is built without its
-`precomputed-tables` feature, so every `k·G` takes the variable-base path.
-Profiling libsecp256k1 after the context fix found redundant work rather than
-overhead: `sign_solo` computes the signer's public key again on every call, and
-`verify_single` computes `s·G` through the variable-base path instead of
-libsecp256k1's generator table, separately from `e·P`. A 2-of-2 session makes
-about 12 fixed-base and 15 variable-base multiplications.
+Neither secp256k1 backend is fully tuned either. k256 is built without its
+`precomputed-tables` feature, so its `k·G` has no generator table. After the
+fixes in `PERFORMANCE.md`, a 2-of-2 session on libsecp256k1 makes 12 fixed-base
+and 11 variable-base multiplications. Part of that is BIP-327's recommended
+self-check: `sign_partial` recomputes the signer's public nonce and verifies
+its own partial signature before returning it. `verify_single` still computes
+`s·G` and `e·P` separately rather than in one joint multiplication.
 
-On P-384, field inversion takes 14% of `sign_solo` and 35% of `verify_single`:
-about 4 inversions per signature, 13 per verification and 111 per 2-of-2
-session, at roughly 57 µs each. The fork stores points in affine form, so every
-multiplication or addition ends in an inversion; where all 13 per verification
-come from is not traced.
+On P-384, field inversion is about a fifth of `sign_solo` and a third of
+`verify_single`: about 3 inversions per signature, 11 per verification and 99
+per 2-of-2 session, at roughly 57 µs each. The fork stores points in affine
+form, so every multiplication or addition ends in an inversion; where all 11
+per verification come from is not traced.
 
 ## What each curve required
 

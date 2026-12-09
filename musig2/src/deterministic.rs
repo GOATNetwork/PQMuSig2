@@ -18,7 +18,7 @@
 //! buffers, which does not fit a P-384 or P-521 key.
 use secp::{MaybePoint, Scalar};
 
-use crate::{AdaptorSignature, LiftedSignature};
+use crate::{AdaptorSignature, Keypair, LiftedSignature};
 
 use hmac::digest::FixedOutput as _;
 use hmac::Mac as _;
@@ -92,24 +92,24 @@ pub mod adaptor {
     /// This is the same as [`adaptor::sign_solo`][crate::adaptor::sign_solo] except using
     /// deterministic nonce generation.
     pub fn sign_solo(
-        seckey: impl Into<Scalar>,
+        seckey: impl Into<Keypair>,
         message: impl AsRef<[u8]>,
         adaptor_point: impl Into<MaybePoint>,
     ) -> AdaptorSignature {
-        let seckey = seckey.into();
-        let aux = derive_nonce_rfc6979(seckey, &message).serialize();
-        crate::adaptor::sign_solo(seckey, message, aux, adaptor_point)
+        let keypair: Keypair = seckey.into();
+        let aux = derive_nonce_rfc6979(keypair.seckey(), &message).serialize();
+        crate::adaptor::sign_solo(keypair, message, aux, adaptor_point)
     }
 }
 
 /// This is the same as [`sign_solo`][crate::sign_solo] except using deterministic nonce generation.
-pub fn sign_solo<T>(seckey: impl Into<Scalar>, message: impl AsRef<[u8]>) -> T
+pub fn sign_solo<T>(seckey: impl Into<Keypair>, message: impl AsRef<[u8]>) -> T
 where
     T: From<LiftedSignature>,
 {
-    let seckey = seckey.into();
-    let aux = derive_nonce_rfc6979(seckey, &message).serialize();
-    crate::sign_solo(seckey, message, aux)
+    let keypair: Keypair = seckey.into();
+    let aux = derive_nonce_rfc6979(keypair.seckey(), &message).serialize();
+    crate::sign_solo(keypair, message, aux)
 }
 
 #[cfg(test)]

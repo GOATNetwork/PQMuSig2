@@ -1,10 +1,10 @@
 use crate::errors::{RoundContributionError, RoundFinalizeError, RoundSetupError, SigningError};
 use crate::{
-    sign_partial, AdaptorSignature, AggNonce, KeyAggContext, LiftedSignature, NonceSeed,
+    sign_partial, AdaptorSignature, AggNonce, KeyAggContext, Keypair, LiftedSignature, NonceSeed,
     PartialSignature, PubNonce, SecNonce, SecNonceSpices,
 };
 
-use secp::{MaybePoint, MaybeScalar, Point, Scalar};
+use secp::{MaybePoint, MaybeScalar, Point};
 
 /// A simple state-machine which receives values of a given type `T` and
 /// stores them in a vector at given indices. Returns an error if attempting
@@ -109,8 +109,8 @@ impl FirstRound {
 
         let aggregated_pubkey: Point = key_agg_ctx.aggregated_pubkey();
 
-        if let Some(ref sk) = spices.seckey {
-            if sk.base_point_mul() != signer_pubkey {
+        if let Some(ref keypair) = spices.seckey {
+            if keypair.pubkey() != signer_pubkey {
                 return Err(RoundSetupError::MismatchingSecretKey);
             }
         }
@@ -185,7 +185,7 @@ impl FirstRound {
     /// as the adaptor point.
     pub fn finalize<M>(
         self,
-        seckey: impl Into<Scalar>,
+        seckey: impl Into<Keypair>,
         message: M,
     ) -> Result<SecondRound<M>, RoundFinalizeError>
     where
@@ -218,7 +218,7 @@ impl FirstRound {
     /// same message.
     pub fn finalize_adaptor<M>(
         self,
-        seckey: impl Into<Scalar>,
+        seckey: impl Into<Keypair>,
         adaptor_point: impl Into<MaybePoint>,
         message: M,
     ) -> Result<SecondRound<M>, RoundFinalizeError>
@@ -282,7 +282,7 @@ impl FirstRound {
     /// but passing [`MaybePoint::Infinity`] as the adaptor point.
     pub fn sign_for_aggregator<T>(
         self,
-        seckey: impl Into<Scalar>,
+        seckey: impl Into<Keypair>,
         message: impl AsRef<[u8]>,
         aggregated_nonce: &AggNonce,
     ) -> Result<T, SigningError>
@@ -322,7 +322,7 @@ impl FirstRound {
     /// [See the top-level crate documentation for an example](.#single-aggregator).
     pub fn sign_for_aggregator_adaptor<T>(
         self,
-        seckey: impl Into<Scalar>,
+        seckey: impl Into<Keypair>,
         adaptor_point: impl Into<MaybePoint>,
         message: impl AsRef<[u8]>,
         aggregated_nonce: &AggNonce,
@@ -475,6 +475,7 @@ impl<M: AsRef<[u8]>> SecondRound<M> {
 mod tests {
     use super::*;
     use crate::{verify_single, LiftedSignature};
+    use secp::Scalar;
 
     #[test]
     fn test_rounds_api() {

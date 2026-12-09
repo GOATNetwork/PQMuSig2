@@ -1,6 +1,7 @@
 use crate::errors::VerifyError;
 use crate::{
-    compute_challenge_hash_tweak, AdaptorSignature, CompactSignature, LiftedSignature, NonceSeed,
+    compute_challenge_hash_tweak, AdaptorSignature, CompactSignature, Keypair, LiftedSignature,
+    NonceSeed,
 };
 
 use secp::{MaybePoint, MaybeScalar, Point, Scalar, G};
@@ -27,15 +28,15 @@ use subtle::ConstantTimeEq as _;
 /// to any dishonest signers by sharing a copy of their dishonest message, which
 /// will bear their signature.
 pub fn sign_solo_adaptor(
-    seckey: impl Into<Scalar>,
+    seckey: impl Into<Keypair>,
     message: impl AsRef<[u8]>,
     nonce_seed: impl Into<NonceSeed>,
     adaptor_point: impl Into<MaybePoint>,
 ) -> AdaptorSignature {
-    let seckey: Scalar = seckey.into();
+    let keypair: Keypair = seckey.into();
+    let seckey: Scalar = keypair.seckey();
+    let pubkey: Point = keypair.pubkey();
     let nonce_seed: NonceSeed = nonce_seed.into();
-
-    let pubkey = seckey.base_point_mul();
     let d = seckey.negate_if(pubkey.parity());
 
     let h = crate::ciphersuite::TaggedHash::new(crate::hash::tags::BIP0340_AUX)
@@ -84,7 +85,7 @@ pub fn sign_solo_adaptor(
 /// This function is effectively the same as [`sign_solo_adaptor`] but passing
 /// [`MaybePoint::Infinity`] as the adaptor point.
 pub fn sign_solo<T>(
-    seckey: impl Into<Scalar>,
+    seckey: impl Into<Keypair>,
     message: impl AsRef<[u8]>,
     nonce_seed: impl Into<NonceSeed>,
 ) -> T

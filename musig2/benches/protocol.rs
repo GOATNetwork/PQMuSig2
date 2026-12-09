@@ -21,8 +21,8 @@ use criterion::{criterion_group, criterion_main, Criterion};
 use musig2::secp::{Point, Scalar};
 use musig2::{
     aggregate_partial_signatures, sign_partial, verify_partial, AggNonce,
-    CompactSignature, KeyAggContext, LiftedSignature, PartialSignature, PubNonce,
-    SecNonce,
+    CompactSignature, KeyAggContext, Keypair, LiftedSignature, PartialSignature,
+    PubNonce, SecNonce,
 };
 
 /// Build a session once, then measure each stage.
@@ -31,7 +31,8 @@ fn bench_session(c: &mut Criterion) {
     let seckeys: Vec<Scalar> = (0..signers)
         .map(|_| Scalar::random(&mut rand::rngs::OsRng))
         .collect();
-    let pubkeys: Vec<Point> = seckeys.iter().map(|sk| sk.base_point_mul()).collect();
+    let keypairs: Vec<Keypair> = seckeys.iter().map(|sk| Keypair::new(*sk)).collect();
+    let pubkeys: Vec<Point> = keypairs.iter().map(|kp| kp.pubkey()).collect();
     let message = b"benchmark message for the full musig2 protocol";
 
     // Pre-build the key-aggregation context so the benchmark does not include
@@ -49,9 +50,9 @@ fn bench_session(c: &mut Criterion) {
     c.bench_function("nonce_roundtrip", |b| {
         b.iter(|| {
             // SecNonce::build -> PubNonce -> AggNonce::sum.
-            let secnonces: Vec<SecNonce> = seckeys
+            let secnonces: Vec<SecNonce> = keypairs
                 .iter()
-                .map(|sk| SecNonce::build_with_seckey(&mut rand::rngs::OsRng, *sk).build())
+                .map(|kp| SecNonce::build_with_seckey(&mut rand::rngs::OsRng, *kp).build())
                 .collect();
             let pubnonces: Vec<PubNonce> =
                 secnonces.iter().map(|sn| sn.public_nonce()).collect();
@@ -62,19 +63,19 @@ fn bench_session(c: &mut Criterion) {
 
     c.bench_function("partial_sign_and_verify", |b| {
         b.iter(|| {
-            let secnonces: Vec<SecNonce> = seckeys
+            let secnonces: Vec<SecNonce> = keypairs
                 .iter()
-                .map(|sk| SecNonce::build_with_seckey(&mut rand::rngs::OsRng, *sk).build())
+                .map(|kp| SecNonce::build_with_seckey(&mut rand::rngs::OsRng, *kp).build())
                 .collect();
             let pubnonces: Vec<PubNonce> =
                 secnonces.iter().map(|sn| sn.public_nonce()).collect();
             let aggnonce = AggNonce::sum(pubnonces.iter());
 
-            let psigs: Vec<PartialSignature> = seckeys
+            let psigs: Vec<PartialSignature> = keypairs
                 .iter()
                 .zip(secnonces.iter().cloned())
-                .map(|(sk, sn)| {
-                    sign_partial(&keyagg, *sk, sn, &aggnonce, message)
+                .map(|(kp, sn)| {
+                    sign_partial(&keyagg, *kp, sn, &aggnonce, message)
                         .expect("partial sign")
                 })
                 .collect();
@@ -96,19 +97,19 @@ fn bench_session(c: &mut Criterion) {
 
     c.bench_function("aggregate_and_verify", |b| {
         b.iter(|| {
-            let secnonces: Vec<SecNonce> = seckeys
+            let secnonces: Vec<SecNonce> = keypairs
                 .iter()
-                .map(|sk| SecNonce::build_with_seckey(&mut rand::rngs::OsRng, *sk).build())
+                .map(|kp| SecNonce::build_with_seckey(&mut rand::rngs::OsRng, *kp).build())
                 .collect();
             let pubnonces: Vec<PubNonce> =
                 secnonces.iter().map(|sn| sn.public_nonce()).collect();
             let aggnonce = AggNonce::sum(pubnonces.iter());
 
-            let psigs: Vec<PartialSignature> = seckeys
+            let psigs: Vec<PartialSignature> = keypairs
                 .iter()
                 .zip(secnonces.into_iter())
-                .map(|(sk, sn)| {
-                    sign_partial(&keyagg, *sk, sn, &aggnonce, message)
+                .map(|(kp, sn)| {
+                    sign_partial(&keyagg, *kp, sn, &aggnonce, message)
                         .expect("partial sign")
                 })
                 .collect();
