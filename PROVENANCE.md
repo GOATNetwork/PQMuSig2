@@ -43,6 +43,7 @@ repository with the source named, which is what this is.
 | `Point::serialize` | per-backend widths; P-521 compressed at 67 bytes |
 | `Point::serialize_xonly` | per-backend widths |
 | `Point::lift_x` | per-backend decompression |
+| `secp256k1::Scalar` conversion | a zero scalar no longer panics, from upstream secp 0.7.0 |
 | `reduce_from` | per-backend: `MaybeScalar` delegates to `elliptic-curve`'s `Reduce`; `Scalar` computes `(z mod (n-1)) + 1` with `crypto-bigint` |
 | Test modules | secp256k1-specific modules gated per backend, each with a comment |
 
@@ -62,10 +63,19 @@ trade, recorded in `ADVERSARIAL.md`.
 | Wire serialization | four hardcoded widths fixed |
 | Taproot tweak | gated to the secp256k1 curve (`secp256k1` and `k256` backends) |
 | Backends | `p384` and `p521` features |
+| `SecNonce` | carries the signer's public key; signing rejects a mismatch. From upstream 0.1.2 |
+| Nonce generation | absent inputs encoded as BIP-327 specifies. From upstream 0.1.2 |
+| Tweaks | accept zero. From upstream 0.4.1 |
+| `KeyAggContext::new` | an empty key set is an error, not a panic |
 
-The public API is unchanged. No new types, no renamed functions, no altered
-signatures. A caller who upgrades from musig2 0.1.1 on secp256k1 sees no
-difference.
+The public API is musig2 0.1.1's except for the BIP-327 changes ported from
+later upstream releases. `SecNonce::new`, `SecNonce::random` and the
+`SecNonceBuilder` constructors (`from_pubkey`, `from_seckey`) take the signer's
+key; `SecNonce::build` is now `build_with_pubkey` or `build_with_seckey`.
+`FirstRound::new` returns `RoundSetupError`, signing can return
+`SigningError::SecNoncePubkeyMismatch`, and the tweak methods take
+`MaybeScalar`. A `SecNonce` stored by an earlier build needs the signer's public
+key appended.
 
 ## Compatibility
 
@@ -86,8 +96,8 @@ confirmed it rather than changed it.
 
 ## Known defects
 
-See `ADVERSARIAL.md`. Eight defects were found and fixed; two assurance gaps
-remain open. The fixed defects changed output on P-384 and P-521, so signatures
+See `ADVERSARIAL.md`. Thirteen defects were found and fixed; three remain
+open. The fixed defects changed output on P-384 and P-521, so signatures
 produced by earlier builds of those backends are incompatible.
 
 ## Dependency versions
@@ -123,6 +133,6 @@ is still required on both functions that compute a compressed size.
 
 ## Upstream status
 
-`conduition/musig2` 0.1.1 was the most recent release at the time of this work.
-This fork has not been tested against any later version, and no attempt has been
-made to track upstream.
+The fork is based on `conduition/musig2` 0.1.1 and `secp` 0.3.0. Upstream has
+since released musig2 0.1.2 and 0.4.1 and secp 0.7.0. Their BIP-327 and panic
+fixes are ported here, as listed above; nothing else from them is tracked.

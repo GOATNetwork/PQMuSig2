@@ -28,9 +28,16 @@ nonce range is.
 | 8 | No adversarial testing beyond happy path | assurance | unknown | open |
 | 9 | `Scalar::reduce_from` panics on wide curves | correctness | panic on a chosen input | **fixed** |
 | 10 | `sufficient_for` ignored a fixed hasher's width | API hazard | no | **fixed** |
+| 11 | secret nonce not bound to the signer's key | protocol | forgery, under conditions | **fixed** |
+| 12 | nonce generation encoded absent inputs differently | conformance | no | **fixed** |
+| 13 | zero `secp256k1::Scalar` panicked on conversion | correctness | panic on a chosen input | **fixed** |
+| 14 | zero tweaks refused | conformance | no | **fixed** |
+| 15 | empty key set panicked | correctness | panic on a caller's input | **fixed** |
+| 16 | adaptor point not bound into the nonce coefficient | protocol | forgery, if the adaptor point is chosen late | open |
 
-None of 1–6, 9 or 10 is a key-recovery or nonce-leak defect. That is a claim, not a
-hope, and each entry below states the reasoning.
+None of 1–6, 9, 10 or 12–15 is a key-recovery or nonce-leak defect. That is a
+claim, not a hope, and each entry below states the reasoning. Defects 11 and 16
+are forgery-class under the conditions their entries state.
 
 Defects 5 and 6 were found *after* the first draft of this record, by writing
 tests rather than by reading code. That is worth stating plainly: the record
@@ -39,6 +46,11 @@ the ones already recorded.
 
 Defects 9 and 10 were found in a review on 2026-12-09, along with a regression
 in the fix for defect 4. The record was incomplete a second time.
+
+Defects 11 to 16 were found the same day by checking the fork against every
+published MuSig2 bug and the official BIP-327 test vectors. Upstream had fixed
+11 to 14 after the 0.1.1 release this fork is based on; 15 and 16 are present
+upstream too.
 
 ---
 
@@ -359,31 +371,129 @@ refused for a 521-bit order at 66 bytes.
 
 ---
 
-## Test-vector provenance, and a coverage gap
+## 11. A secret nonce was not bound to the signer's key
 
-`vendor/musig2/src/test_vectors/` holds eight files that the vector-driven tests
-read via `include_bytes!`. Their provenance is worth stating, because it is not
-what the directory name suggests.
+**Location** `vendor/musig2/src/nonces.rs`, `src/signing.rs`, `src/rounds.rs`
 
-**Upstream musig2 0.1.1 ships no test vectors.** The published crate contains no
-`test_vectors/` directory. The correct vectors are at the `v0.1.1` git tag, which
-is a documented trap: anyone fetching the crate rather than the tag gets nothing.
+`SecNonce` held only `k1` and `k2`. `SecNonce::from_bytes` accepted BIP-327's
+97-byte form but dropped the public key in it, the builder treated the key as
+optional, and `sign_partial` signed with whatever secret key it was given.
+`FirstRound` derived the nonce for the key at `signer_index`, but `finalize`
+accepted any key in the set.
 
-The vectors in use here come from a Python reference harness written during the
-original investigation. They are not upstream's.
+**What it enables.** This is the vulnerability BIP-327 1.0.0-rc.2 closed in
+October 2022 (Seurin, Ruffing, Jin and Nick). A signer can be forged against,
+including under its untweaked key, if it signs with tweaked individual keys
+whose tweaks the attacker knows, its key appears more than once in a key set
+with different tweaks, and it signs concurrently. The attacker picks the tweak
+per session after seeing the nonces, using Wagner's algorithm.
 
-**Three of the eight are smaller than the harness produced.** For
-`key_agg_vectors.json`, the vendor copy has 7 pubkeys and 4 valid cases against
-the harness's 8 and 5; `sig_agg_vectors.json` and `tweak_vectors.json` differ
-similarly. Which set is correct is not established.
+**How it was found.** By running the official BIP-327 vectors: the fork signed
+on `sign_error_test_cases` 7 and 10, a secnonce generated for another signer's
+key and for the negation of the signer's own.
 
-All vector tests pass against the vendor copy on secp256k1, including the BIP-340
-CSV, so the fork is self-consistent. But self-consistency against a vector set of
-uncertain provenance is weaker than it looks: if a vector is wrong, a test
-asserting it will pass and prove nothing.
+**Status** fixed, ported from upstream musig2 0.1.2 (`d2870d2f`). The secnonce
+carries the signer's public key, 97 bytes on secp256k1, 145 on P-384 and 199 on
+P-521. Building one requires a key (`SecNonceBuilder::from_pubkey`,
+`from_seckey`), `sign_partial` returns `SigningError::SecNoncePubkeyMismatch` on
+a mismatch, and `FirstRound::new` rejects spices whose secret key is not the
+signer's.
 
-The honest statement is that the fork's vector coverage is narrower than it could
-be and its provenance is not upstream's. Neither fact was recorded until now.
+---
+
+## 12. Nonce generation encoded absent inputs differently from BIP-327
+
+**Location** `vendor/musig2/src/nonces.rs`, `SecNonceBuilder::build`
+
+With no secret key, the builder still hashed the seed, as `0 XOR H_aux(rand')`;
+BIP-327 uses `rand'` directly. With no extra input, it left out the 4-byte
+length; BIP-327 always writes it.
+
+**What it enables.** Nothing. The nonce is still derived from fresh randomness.
+It made nonces differ from other BIP-327 implementations, and official
+`nonce_gen` case 3 fail.
+
+**Status** fixed, ported from upstream musig2 0.1.2.
+
+---
+
+## 13. A zero `secp256k1::Scalar` panicked on conversion
+
+**Location** `vendor/secp/src/scalars.rs`, secp256k1 backend
+
+`From<secp256k1::Scalar> for Scalar` unwrapped. Every `impl Into<Scalar>`
+parameter in `musig2` accepts that type, so passing `secp256k1::Scalar::ZERO`
+panicked.
+
+**What it enables.** A panic on a chosen input.
+
+**Status** fixed, ported from upstream secp 0.7.0 (`84a9c4c1`). `Scalar` takes it
+by `TryFrom`; `MaybeScalar` maps zero to `Zero`.
+
+---
+
+## 14. Zero tweaks were refused
+
+**Location** `vendor/musig2/src/key_agg.rs`, the tweak methods
+
+The tweak methods took a non-zero `Scalar`. BIP-327 allows `0 <= t < n`, and an
+x-only zero tweak is not a no-op: it negates an aggregate key with odd Y.
+
+**What it enables.** Nothing; a conformance gap.
+
+**Status** fixed, ported from upstream musig2 0.4.1 (PR #16). The tweak methods
+take `MaybeScalar`.
+
+---
+
+## 15. An empty key set panicked
+
+**Location** `vendor/musig2/src/key_agg.rs`, `KeyAggContext::new`
+
+The constructor asserted that the key set was not empty.
+
+**What it enables.** A panic on a caller's input.
+
+**Status** fixed. It returns `KeyAggError`. Upstream still panics.
+
+---
+
+## 16. The adaptor point is not bound into the nonce coefficient
+
+**Location** `vendor/musig2/src/signing.rs`, `sign_partial_adaptor` and
+`verify_partial_adaptor`
+
+The nonce coefficient is `b = H(R1 || R2 || Q || m)`. The adaptor point `T` only
+enters the challenge, through `R + T`. libsecp256k1-zkp adds `T` to `R1` before
+computing `b`.
+
+**What it enables.** If `T` can be chosen after the public nonces are exchanged,
+an attacker can grind `T` across concurrent sessions, the way a Wagner-style
+attack grinds the message
+([scriptless-scripts#23](https://github.com/BlockstreamResearch/scriptless-scripts/issues/23)).
+If `T` is fixed before the nonce exchange, nothing.
+
+**Status** open. Upstream musig2 has the same construction at every version, and
+it has not been reported there. Binding `T` into `b` would change every adaptor
+signature this crate produces and make them match libsecp256k1-zkp's; that is a
+protocol decision and is not made here. Until then, fix `T` before exchanging
+nonces.
+
+---
+
+## Test vectors
+
+`vendor/musig2/src/test_vectors/` holds the official BIP-327 vectors, from
+bitcoin/bips at commit `83b770777a` (BIP-327 1.0.5), and the BIP-340 CSV.
+`tests/bip327_vectors.rs` runs every case in them through the public API; the
+in-crate tests run a subset. `det_sign_vectors.json` is left out, because the
+crate does not implement DeterministicSign.
+
+Until 2026-12-09 the directory held a smaller set from a Python harness written
+during the original investigation. It lacked four of the seven nonce-generation
+cases and the sign-error cases that catch defect 11, and the in-crate tests
+skipped error cases by index. That is why a passing suite showed neither defect
+11 nor 12.
 
 ## What was found and fixed during development
 
@@ -439,6 +549,11 @@ Defects 1, 2, 3, 5 and 6 change output or behaviour on P-384 and P-521. Any
 signature produced by an earlier build of those backends is incompatible.
 Defect 9 changes `Scalar::reduce_from` on those curves for inputs at or above
 `n-1`; `musig2` does not call it, so signatures are unaffected.
+
+Defects 11 and 12 change nonce generation and the `SecNonce` encoding on every
+curve, secp256k1 included. Signatures are unaffected: nonces are random per
+session. A `SecNonce` stored by an earlier build needs the signer's public key
+appended before it can be read.
 
 secp256k1 is unchanged throughout, which is the property that matters most: the
 BIP-327 compatibility test still passes, and

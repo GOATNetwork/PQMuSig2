@@ -4,8 +4,9 @@ A fork of [musig2](https://github.com/conduition/musig2) 0.1.1 that runs the
 MuSig2 protocol on three curves — secp256k1 (through two backends, libsecp256k1
 and k256), P-384 and P-521 — behind one abstracted hash layer.
 
-**Read [`ADVERSARIAL.md`](ADVERSARIAL.md) before using it.** Eight defects were
-found and fixed; two assurance gaps remain open. The secp256k1 path is
+**Read [`ADVERSARIAL.md`](ADVERSARIAL.md) before using it.** Thirteen defects
+were found and fixed; three remain open: two assurance gaps and an
+adaptor-signature caveat. The secp256k1 path is
 byte-identical to BIP-327 and is the only part with a claim to readiness. The
 P-384 and P-521 paths are measurement devices that have never met an adversary.
 
@@ -19,8 +20,9 @@ cargo test --features rand --test party_counts          # 3,5,7,11,13,17,21 part
 cargo bench --no-default-features --features p521,rand --bench protocol
 ```
 
-The public API is unchanged from musig2 0.1.1. See `PROVENANCE.md` for what
-changed internally, and `NOTICE` for attribution.
+The public API is musig2 0.1.1's, plus the BIP-327 changes upstream made later:
+a `SecNonce` carries the signer's public key, and tweaks accept zero. See
+`PROVENANCE.md` for what changed, and `NOTICE` for attribution.
 
 ---
 
@@ -85,7 +87,8 @@ secp256k1   n=256  scalar=32  point=33  secN=64  pubN=66  psig=32  sig=64
 ```
 
 Those are `SEC_NONCE_SIZE`, `PUB_NONCE_SIZE`, `PARTIAL_SIGNATURE_SIZE` and
-`SCHNORR_SIGNATURE_SIZE` as written in the crate.
+`SCHNORR_SIGNATURE_SIZE` as written in musig2 0.1.1. The fork's
+`SEC_NONCE_SIZE` is now 97, BIP-327's format, which carries the public key.
 
 Worth noting: `elliptic-curve`'s own documentation names P-521 as a case where
 the field width is not a multiple of 8, so `CompressedPointSize` already handles
@@ -162,9 +165,9 @@ still matter.
 ## What this is not
 
 **It is not production software, and it should not be published as a library.**
-Eight defects were found and fixed. Two assurance gaps remain open, and one is
+Thirteen defects were found and fixed. Three remain open, and one is
 disqualifying on its own: none of the wide-curve paths has been tested against an
-adversary. `ADVERSARIAL.md` records all ten; `PUBLISHING.md` explains why
+adversary. `ADVERSARIAL.md` records all sixteen; `PUBLISHING.md` explains why
 the answer is not yet.
 
 The secp256k1 path is byte-identical to BIP-327 and is the only part with a

@@ -4,9 +4,9 @@ What it would take to publish, and why the current answer is *not yet*.
 
 ## The short answer
 
-Do not publish a version. The eight conformance and correctness defects recorded
-in `ADVERSARIAL.md` are fixed. Two assurance gaps are not, and one of them is
-disqualifying on its own: **the fork has never been tested against an
+Do not publish a version. Thirteen of the defects recorded in `ADVERSARIAL.md`
+are fixed. Three are not, two assurance gaps and an adaptor-signature caveat,
+and one of them is disqualifying on its own: **the fork has never been tested against an
 adversary.**
 
 No test of nonce reuse or rogue-key behaviour exists. Those are the two attacks
@@ -87,13 +87,13 @@ The minimum honest package:
 3. A `LICENSE` file, and provenance noting the two upstream crates.
 4. No semantic version. A date-stamped commit, or `0.0.0`.
 5. The defect list in the README, not only in a linked file. Readers who do not
-   open the link should still learn that two defects are open.
+   open the link should still learn that three defects are open.
 
 ## What a defensible release path looks like
 
 In order, because each step depends on the previous:
 
-1. ~~Fix defects 1–6, 9 and 10.~~ **Done.**
+1. ~~Fix defects 1–6 and 9–15.~~ **Done.**
 2. ~~Decide the P-384 hash.~~ **Done** — SHA-384, the approved pairing.
 3. ~~Pick a license.~~ **Done** — Unlicense, matching upstream.
 4. **Add the adversarial tests.** Nonce reuse and rogue-key first; those are the
