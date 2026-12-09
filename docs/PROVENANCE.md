@@ -45,6 +45,7 @@ repository with the source named, which is what this is.
 | `Point::serialize_xonly` | per-backend widths |
 | `Point::lift_x` | per-backend decompression |
 | `secp256k1::Scalar` conversion | a zero scalar no longer panics, from upstream secp 0.7.0 |
+| libsecp256k1 context | a `static`, not a `const`, so it is built once rather than at every use. From upstream secp 0.7.0 |
 | `reduce_from` | per-backend: `MaybeScalar` delegates to `elliptic-curve`'s `Reduce`; `Scalar` computes `(z mod (n-1)) + 1` with `crypto-bigint` |
 | Test modules | secp256k1-specific modules gated per backend, each with a comment |
 

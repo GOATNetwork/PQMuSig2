@@ -19,14 +19,16 @@ done
 
 | Operation | libsecp256k1 | k256 | P-384 | P-521 | P-384 ÷ k256 | P-521 ÷ k256 |
 |---|---:|---:|---:|---:|---:|---:|
-| `sign_solo` | 164.90 µs | 153.24 µs | 1.7326 ms | 1.9683 ms | **11.3×** | **12.8×** |
-| `verify_single` | 203.04 µs | 161.25 µs | 2.2163 ms | 2.2162 ms | **13.7×** | **13.7×** |
-| `key_agg_4` | 290.32 µs | 300.27 µs | 3.9985 ms | 4.4150 ms | **13.3×** | **14.7×** |
-| `hash_sha256_32` | 229.88 ns | 232.37 ns | 246.16 ns | 233.54 ns | 1.06× | 1.01× |
-| `hash_shake256_48` | 1.1345 µs | 1.1266 µs | 1.1570 µs | 1.1088 µs | 1.03× | 0.98× |
-| `hash_boxed_dispatch` | 233.22 ns | 255.40 ns | 539.00 ns | 1.2747 µs | 2.11× | 4.99× |
+| `sign_solo` | 67.178 µs | 153.24 µs | 1.7326 ms | 1.9683 ms | **11.3×** | **12.8×** |
+| `verify_single` | 92.942 µs | 161.25 µs | 2.2163 ms | 2.2162 ms | **13.7×** | **13.7×** |
+| `key_agg_4` | 138.77 µs | 300.27 µs | 3.9985 ms | 4.4150 ms | **13.3×** | **14.7×** |
+| `hash_sha256_32` | 245.08 ns | 232.37 ns | 246.16 ns | 233.54 ns | 1.06× | 1.01× |
+| `hash_shake256_48` | 1.2110 µs | 1.1266 µs | 1.1570 µs | 1.1088 µs | 1.03× | 0.98× |
+| `hash_boxed_dispatch` | 237.07 ns | 255.40 ns | 539.00 ns | 1.2747 µs | 2.11× | 4.99× |
 
-Times are criterion medians. k256 is the like-for-like baseline: it, `p384` and
+Times are criterion medians. The libsecp256k1 column was measured after the
+context fix described at the end of this document. k256 is the like-for-like
+baseline: it, `p384` and
 `p521` are all RustCrypto crates. The hash rows are not directly comparable
 across curves: `hash_boxed_dispatch` selects SHA-256 on secp256k1, SHA-384 on
 P-384 and SHAKE256 on P-521, so each column measures a different hasher. They
@@ -38,9 +40,9 @@ protocol no longer calls that module; it hashes through
 
 ### 1. The trait abstraction costs nothing
 
-On secp256k1, `hash_boxed_dispatch` (233.22 ns) and `hash_sha256_32` (229.88 ns)
-are within 1.5% of each other, inside the runs' confidence intervals. Dynamic
-dispatch through `Box<dyn Hasher>` is not measurable at this scale.
+On secp256k1, `hash_boxed_dispatch` (237.07 ns) and `hash_sha256_32` (245.08 ns)
+are within 3% of each other, and the dispatched one is the faster: noise.
+Dynamic dispatch through `Box<dyn Hasher>` is not measurable at this scale.
 
 That matters because the abstraction buffers the message rather than streaming
 into SHA-256's internal state, which costs a copy per update. For the volumes
@@ -66,7 +68,7 @@ same attention secp256k1 has had for fifteen years.
 
 ### 3. SHAKE256 is not free either
 
-`hash_shake256_48` runs at 1.11–1.16 µs against SHA-256's 0.23–0.25 µs, roughly
+`hash_shake256_48` runs at 1.11–1.21 µs against SHA-256's 0.23–0.25 µs, roughly
 5× slower for the same input. That is the price of a variable-width XOF. On
 P-521 it is paid on every hash in the protocol: challenge, nonce, coefficients.
 P-384's suite uses SHA-384 instead, at 539 ns in `hash_boxed_dispatch`.
@@ -152,3 +154,23 @@ tests).
 
 This is the argument for benchmarking rather than reasoning: the compile succeeded,
 the unit tests passed, and the benchmark found a panic that neither had.
+
+## A bug the profiler found
+
+libsecp256k1 was no faster than k256, though it is the more optimised library.
+`perf` showed why: about 40% of the samples in `sign_solo` and `verify_single`
+went to building and randomising a fresh libsecp256k1 context.
+
+`secp` 0.3.0 declared the context as
+
+```rust
+pub(crate) const LIBSECP256K1_CTX: Lazy<secp256k1::Secp256k1<secp256k1::All>> =
+    Lazy::new(secp256k1::Secp256k1::new);
+```
+
+A `const` is inlined at every use, so each use got its own `Lazy` and ran
+`Secp256k1::new()` again. Upstream secp 0.7.0 made it a `static`; so does this
+fork now. On libsecp256k1, `sign_solo` fell from 164.90 µs to 67.178 µs,
+`verify_single` from 203.04 µs to 92.942 µs and a 2-of-2 session from 2.1611 ms
+to 1.0641 ms. The other backends never touch the context.
+
