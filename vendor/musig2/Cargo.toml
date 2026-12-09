@@ -90,6 +90,7 @@ harness = false
 [[test]]
 name = "wire_roundtrip"
 path = "tests/wire_roundtrip.rs"
+required-features = ["rand"]
 
 [[test]]
 name = "fix_verification"
@@ -98,6 +99,7 @@ path = "tests/fix_verification.rs"
 [[test]]
 name = "party_counts"
 path = "tests/party_counts.rs"
+required-features = ["rand"]
 
 [[test]]
 name = "hash_selection"
@@ -106,22 +108,27 @@ path = "tests/hash_selection.rs"
 [[test]]
 name = "secp256k1_musig2"
 path = "tests/secp256k1_musig2.rs"
+required-features = ["rand"]
 
 [[test]]
 name = "p521_musig2"
 path = "tests/p521_musig2.rs"
+required-features = ["rand"]
 
 [[test]]
 name = "p521_e2e"
 path = "tests/p521_e2e.rs"
+required-features = ["rand"]
 
 [[test]]
 name = "p384_musig2"
 path = "tests/p384_musig2.rs"
+required-features = ["rand"]
 
 [[test]]
 name = "p384_e2e"
 path = "tests/p384_e2e.rs"
+required-features = ["rand"]
 
 [lib]
 name = "musig2"
