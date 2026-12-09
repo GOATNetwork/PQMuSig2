@@ -268,7 +268,7 @@ impl KeyAggContext {
     /// These methods were ungated, so a caller who ported secp256k1 code to
     /// P-384 or P-521 got a compile success and a semantically void tweak --
     /// a silent failure. Gated to the curve where the standard applies.
-    #[cfg(feature = "secp256k1")]
+    #[cfg(not(any(feature = "p384", feature = "p521")))]
     fn with_taproot_tweak_internal(self, merkle_root: &[u8]) -> Result<Self, TweakError> {
         // t = int(H_taptweak(xbytes(P), k))
         let mut state = crate::hash::TaggedHashState::new(
@@ -307,7 +307,7 @@ impl KeyAggContext {
     ///
     /// Note that the _current tweaked aggregated pubkey_ is hashed, not
     /// the plain untweaked pubkey.
-    #[cfg(feature = "secp256k1")]
+    #[cfg(not(any(feature = "p384", feature = "p521")))]
     pub fn with_taproot_tweak(self, merkle_root: &[u8; 32]) -> Result<Self, TweakError> {
         self.with_taproot_tweak_internal(merkle_root.as_ref())
     }
@@ -334,7 +334,7 @@ impl KeyAggContext {
     /// the plain untweaked pubkey.
     ///
     /// [BIP341]: https://github.com/bitcoin/bips/blob/master/bip-0341.mediawiki#cite_note-23
-    #[cfg(feature = "secp256k1")]
+    #[cfg(not(any(feature = "p384", feature = "p521")))]
     pub fn with_unspendable_taproot_tweak(self) -> Result<Self, TweakError> {
         self.with_taproot_tweak_internal(b"")
     }
