@@ -20,10 +20,8 @@ fn scalar_from_be(bytes: &[u8]) -> Option<Scalar> {
     if bytes.len() != SCALAR_BYTES {
         return None;
     }
-    // Reduce the full byte string modulo the order. For a value already below
-    // the order this is the identity.
-    // p384::Scalar::reduce_bytes reduces modulo the FIELD prime, which for
-    // P-384 is not the group order. Reduce through the scalar type instead.
+    // Reduce the full byte string modulo the group order. For a value already
+    // below the order this is the identity.
     use p384::elliptic_curve::bigint::{ArrayEncoding as _, U384};
     use p384::Scalar as P384Scalar;
     if bytes.len() != 48 {
@@ -187,8 +185,8 @@ const CURVE_ORDER_MINUS_ONE_BYTES: [u8; 32] = [
 
 /// P-384 curve order `n`, big-endian.
 ///
-/// Fork addition. Taken from FIPS 186-4 / SEC2 rather than transcribed by
-/// hand: `n = 2^384 - 2^128 - 2^96 + 2^32 - 1`.
+/// Fork addition. Taken from FIPS 186-4 / SEC2. The order has no short
+/// closed form; `2^384 - 2^128 - 2^96 + 2^32 - 1` is the field prime `p`.
 #[cfg(feature = "p384")]
 const CURVE_ORDER_BYTES_P384: [u8; 48] = [
     0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
@@ -439,15 +437,24 @@ impl Scalar {
     /// `TryFrom<&[u8; N]>` for every `N`, which is not provable.
     #[cfg(feature = "p384")]
     pub fn reduce_from(z_bytes: &[u8; 48]) -> Self {
-        let reduced = MaybeScalar::reduce_from_p384(z_bytes);
-        (reduced + Scalar::one()).unwrap()
+        use p384::elliptic_curve::bigint::{ArrayEncoding as _, NonZero, U384};
+        let modulus = NonZero::new(U384::from_be_slice(&CURVE_ORDER_BYTES_P384).wrapping_sub(&U384::ONE)).unwrap();
+        let reduced = U384::from_be_slice(z_bytes).rem(&modulus).wrapping_add(&U384::ONE);
+        scalar_from_be(&reduced.to_be_byte_array()).unwrap()
     }
 
     /// P-521 entry point. Fork addition; see the note on the P-384 one.
     #[cfg(feature = "p521")]
     pub fn reduce_from(z_bytes: &[u8; 66]) -> Self {
-        let reduced = MaybeScalar::reduce_from_p521(z_bytes);
-        (reduced + Scalar::one()).unwrap()
+        use p521::elliptic_curve::bigint::{ArrayEncoding as _, NonZero, U576};
+        const PAD: usize = 72 - 66;
+        let mut order = [0u8; 72];
+        order[PAD..].copy_from_slice(&CURVE_ORDER_BYTES_P521);
+        let mut z = [0u8; 72];
+        z[PAD..].copy_from_slice(z_bytes);
+        let modulus = NonZero::new(U576::from_be_slice(&order).wrapping_sub(&U576::ONE)).unwrap();
+        let reduced = U576::from_be_slice(&z).rem(&modulus).wrapping_add(&U576::ONE);
+        scalar_from_be(&reduced.to_be_byte_array()[PAD..]).unwrap()
     }
 }
 
@@ -796,8 +803,7 @@ impl MaybeScalar {
     /// original's reduction circuit.
     #[cfg(feature = "p384")]
     fn reduce_from_p384<const N: usize>(z_bytes: &[u8; N]) -> Self {
-        // Reduce modulo the group order, not the field prime. See the note in
-        // scalar_from_be above.
+        // Reduce modulo the group order, not the field prime.
         use p384::elliptic_curve::bigint::{ArrayEncoding as _, U384};
         use p384::elliptic_curve::generic_array::GenericArray;
         use p384::elliptic_curve::ops::Reduce;
