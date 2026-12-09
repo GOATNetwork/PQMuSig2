@@ -50,7 +50,8 @@
 //! `hlen = 8 * ceil(qlen / 8)`, which is 528 bits for P-521. That is the
 //! construction [`Shake256Hasher`] follows.
 //!
-//! See `HASH-RESEARCH.md` in the repository root for the full analysis.
+//! See `ADVERSARIAL.md` at the repository root for the defect record, and the
+//! `hasher_for_order` table in this module for what each curve selects.
 
 use sha2::{Digest, Sha256, Sha384, Sha512};
 use sha3::{Shake256, digest::ExtendableOutput};
@@ -644,7 +645,7 @@ mod curve_tests {
         // P-521 is not a backend here, but the width rule must still hold for
         // it. 521 bits is not a multiple of 8, so the width rounds up and
         // overshoots the order -- a separate problem, documented in
-        // HASH-RESEARCH.md.
+        // See ADVERSARIAL.md.
         let w = Shake256Hasher::width_for_order(521);
         assert_eq!(w, 66);
         assert!(w * 8 >= 521);

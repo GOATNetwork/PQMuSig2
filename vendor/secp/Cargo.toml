@@ -132,7 +132,7 @@ k256 = ["dep:k256"]
 p384 = ["dep:p384"]
 # Fork addition: P-521. The order is 521 bits, which is not a multiple of 8, so
 # the scalar width (66 bytes) overshoots the order by 7 bits. That is the case
-# the width analysis in HASH-RESEARCH.md is about.
+# the width analysis in ADVERSARIAL.md is about.
 p521 = ["dep:p521"]
 num-traits = ["dep:num-traits"]
 rand = [

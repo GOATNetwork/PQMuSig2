@@ -28,10 +28,10 @@ What retargeting MuSig2 to a wider curve actually requires — and what it costs
 
 A measurement, not a migration path. The question came out of a Bitcoin
 post-quantum migration design: can the MuSig2 implementation BitVM2 runs be moved
-off secp256k1 onto P-384 or P-521? The audit of that crate
-([`docs/notes/RUST-CRATE-AUDIT.md`](docs/notes/RUST-CRATE-AUDIT.md)) concluded no. This repo built the
-generic version anyway and measured what dissolved, what did not, and what it
-costs in performance.
+off secp256k1 onto P-384 or P-521? The audit of that crate concluded no: the upstream implementation is hardcoded
+to secp256k1 at every point that matters. This repo built the generic version
+anyway and measured what dissolved, what did not, and what it costs in
+performance.
 
 **Read [`ADVERSARIAL.md`](ADVERSARIAL.md) first.** Six defects were found and
 fixed; two assurance gaps remain open. The secp256k1 path is BIP-327 compatible;
@@ -154,23 +154,10 @@ identity was wrong.
 | `PUBLISHING.md` | Why this carries no version number |
 | `NOTICE`, `LICENSE`, `PROVENANCE` | Attribution. Both upstream crates are Unlicense. |
 
-### Investigation notes
-
-`docs/notes/` holds eight dated records of how the fork came to exist. Each
-describes the state at the time it was written; several describe states that have
-since changed, and say so. Start with [`docs/notes/README.md`](docs/notes/README.md)
-for the index, or `docs/notes/HASH-RESEARCH.md` for the hash analysis.
-
-| Note | Subject |
-|---|---|
-| `docs/notes/RUST-CRATE-AUDIT.md` | Why upstream musig2 0.1.1 cannot be retargeted |
-| `docs/notes/BITVM2-COUPLING.md` | The Taproot stop, traced through goat's bridge |
-| `docs/notes/BITVM-GC-COMMITTEE.md` | Three more couplings in bitvm-gc's committee path |
-| `docs/notes/FORK-ATTEMPT.md` | Vendoring both crates and switching to P-384 |
-| `docs/notes/P521-FEASIBILITY.md` | P-521: what it took, and a correction |
-| `docs/notes/HASH-RESEARCH.md` | Which hash each curve needs, and who says so |
-| `docs/notes/HASH-ABSTRACTION.md` | Making the hash a parameter |
-| `docs/notes/HASH-THREADING.md` | Moving ten call sites onto the trait |
+The eight investigation notes that produced these documents are not part of this
+repository. They recorded the sequence in which the work was done, including
+three claims that turned out to be false; `ADVERSARIAL.md` carries the ones that
+still matter.
 
 ## What this is not
 

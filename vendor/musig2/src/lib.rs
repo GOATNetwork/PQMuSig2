@@ -24,7 +24,7 @@ compile_error!(
 /// The scalar width is the ceiling of the order's bit length over 8. For
 /// secp256k1 and P-384 the order is byte-aligned and the width is exact; for
 /// P-521 it is not, and the width overshoots the order by 7 bits, which is a
-/// separate problem (see HASH-RESEARCH.md).
+/// separate problem (see ADVERSARIAL.md).
 pub mod widths {
     /// Byte width of a serialized scalar.
     #[cfg(feature = "p384")]
@@ -32,7 +32,7 @@ pub mod widths {
 
     /// P-521: 521 bits rounds up to 66 bytes, overshooting the order by 7 bits.
     /// That overshoot is why key generation must reduce rather than
-    /// range-check; see P521-FEASIBILITY.md.
+    /// range-check; see ADVERSARIAL.md.
     #[cfg(feature = "p521")]
     pub const SCALAR: usize = 66;
 

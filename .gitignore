@@ -16,3 +16,9 @@
 # cargo-vendor / cargo-package artifacts, not source.
 .cargo-ok
 Cargo.toml.orig
+
+# Investigation notes. These recorded the sequence in which the work was done,
+# including three claims that turned out to be false. They are local working
+# documents, not part of the repository. ADVERSARIAL.md carries the findings
+# that still matter.
+/docs/

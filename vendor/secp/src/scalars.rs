@@ -164,7 +164,7 @@ pub const SCALAR_BYTES: usize = 48;
 /// P-521 scalar width. 521 bits is not a multiple of 8, so this rounds up to
 /// 66 bytes and overshoots the order by 7 bits. That overshoot is what makes a
 /// naive random scalar draw exceed the order about 99.2% of the time; see
-/// HASH-RESEARCH.md.
+/// ADVERSARIAL.md at the repository root.
 #[cfg(feature = "p521")]
 pub const SCALAR_BYTES: usize = 66;
 

@@ -125,6 +125,5 @@ ways that surface only under benchmarking, and that three documents can agree on
 a false claim because nothing checked it.
 
 Those findings stand on their own and are written up across
-`docs/notes/HASH-RESEARCH.md`, `docs/notes/P521-FEASIBILITY.md`, `FOUR-CURVES.md` and
-`ADVERSARIAL.md`. The code is the evidence for them. Releasing it as a library
-adds a stability claim the evidence does not support.
+`FOUR-CURVES.md` and `ADVERSARIAL.md`. The code is the evidence for them.
+Releasing it as a library adds a stability claim the evidence does not support.
