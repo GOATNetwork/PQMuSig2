@@ -228,6 +228,32 @@ without saying so would misrepresent the risk.
 
 ---
 
+## Test-vector provenance, and a coverage gap
+
+`vendor/musig2/src/test_vectors/` holds eight files that the vector-driven tests
+read via `include_bytes!`. Their provenance is worth stating, because it is not
+what the directory name suggests.
+
+**Upstream musig2 0.1.1 ships no test vectors.** The published crate contains no
+`test_vectors/` directory. The correct vectors are at the `v0.1.1` git tag, which
+is a documented trap: anyone fetching the crate rather than the tag gets nothing.
+
+The vectors in use here come from a Python reference harness written during the
+original investigation. They are not upstream's.
+
+**Three of the eight are smaller than the harness produced.** For
+`key_agg_vectors.json`, the vendor copy has 7 pubkeys and 4 valid cases against
+the harness's 8 and 5; `sig_agg_vectors.json` and `tweak_vectors.json` differ
+similarly. Which set is correct is not established.
+
+All vector tests pass against the vendor copy on secp256k1, including the BIP-340
+CSV, so the fork is self-consistent. But self-consistency against a vector set of
+uncertain provenance is weaker than it looks: if a vector is wrong, a test
+asserting it will pass and prove nothing.
+
+The honest statement is that the fork's vector coverage is narrower than it could
+be and its provenance is not upstream's. Neither fact was recorded until now.
+
 ## What was found and fixed during development
 
 Recorded because the pattern matters more than the incidents.
