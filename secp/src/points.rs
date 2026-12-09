@@ -18,6 +18,7 @@ use crate::k256;
 use k256::elliptic_curve::sec1::ToEncodedPoint as _;
 
 use crate::backend::GENERATOR_POINT_BYTES;
+pub use crate::backend::{COMPRESSED_POINT_BYTES, UNCOMPRESSED_POINT_BYTES};
 
 static GENERATOR_POINT: Lazy<Point> =
     Lazy::new(|| Point::try_from(&GENERATOR_POINT_BYTES).unwrap());
@@ -85,19 +86,22 @@ impl Point {
     /// Serializes the point into uncompressed DER encoding. This consists of a static tag
     /// byte `0x04`, followed by the point's  X-coordinate and Y-coordinate encoded sequentially
     /// (X then Y) as big-endian integers.
-    pub fn serialize_uncompressed(&self) -> [u8; 65] {
+    ///
+    /// The result is [`UNCOMPRESSED_POINT_BYTES`] long.
+    pub fn serialize_uncompressed(&self) -> [u8; UNCOMPRESSED_POINT_BYTES] {
         #[cfg(feature = "secp256k1")]
         return self.inner.serialize_uncompressed();
 
         #[cfg(all(any(feature = "k256", feature = "p384", feature = "p521"), not(feature = "secp256k1")))]
         return {
             let encoded_point = self.inner.to_encoded_point(false);
-            <[u8; 65]>::try_from(encoded_point.as_bytes()).unwrap()
+            <[u8; UNCOMPRESSED_POINT_BYTES]>::try_from(encoded_point.as_bytes()).unwrap()
         };
     }
 
-    /// Parses a non-infinity point from a given byte slice, which can be either 33 or 65
-    /// bytes long, depending on whether it represents a compressed or uncompressed point.
+    /// Parses a non-infinity point from a given byte slice, which can be either
+    /// [`COMPRESSED_POINT_BYTES`] or [`UNCOMPRESSED_POINT_BYTES`] long, depending
+    /// on whether it represents a compressed or uncompressed point.
     pub fn from_slice(bytes: &[u8]) -> Result<Self, InvalidPointBytes> {
         Self::try_from(bytes)
     }
@@ -105,7 +109,7 @@ impl Point {
     /// Parses a non-infinity point from a given hex string, which can be
     /// in compressed or uncompressed format.
     pub fn from_hex(hex: &str) -> Result<Self, InvalidPointString> {
-        let mut bytes = [0; 65];
+        let mut bytes = [0; UNCOMPRESSED_POINT_BYTES];
         let slice = base16ct::mixed::decode(hex, &mut bytes).map_err(|_| InvalidPointString)?;
         Point::try_from(slice).map_err(|_| InvalidPointString)
     }
@@ -327,16 +331,18 @@ impl MaybePoint {
     /// byte `0x04`, followed by the point's  X-coordinate and Y-coordinate encoded sequentially
     /// (X then Y) as big-endian integers.
     ///
-    /// If `self == MaybePoint::Infinity`, this returns 65 zero bytes.
-    pub fn serialize_uncompressed(&self) -> [u8; 65] {
+    /// If `self == MaybePoint::Infinity`, this returns [`UNCOMPRESSED_POINT_BYTES`]
+    /// zero bytes.
+    pub fn serialize_uncompressed(&self) -> [u8; UNCOMPRESSED_POINT_BYTES] {
         match self {
             Valid(point) => point.serialize_uncompressed(),
-            Infinity => [0; 65],
+            Infinity => [0; UNCOMPRESSED_POINT_BYTES],
         }
     }
 
-    /// Parses a point from a given byte slice, which can be either 33 or 65 bytes
-    /// long, depending on whether it represents a compressed or uncompressed point.
+    /// Parses a point from a given byte slice, which can be either
+    /// [`COMPRESSED_POINT_BYTES`] or [`UNCOMPRESSED_POINT_BYTES`] long, depending
+    /// on whether it represents a compressed or uncompressed point.
     pub fn from_slice(bytes: &[u8]) -> Result<Self, InvalidPointBytes> {
         Self::try_from(bytes)
     }
@@ -344,7 +350,8 @@ impl MaybePoint {
     /// Parses a point from a given hex string, which can be in compressed
     /// or uncompressed format.
     ///
-    /// Returns [`MaybePoint::Infinity`] if the input is 33-hex-encoded zero bytes.
+    /// Returns [`MaybePoint::Infinity`] if the input is the hex encoding of
+    /// [`COMPRESSED_POINT_BYTES`] or [`UNCOMPRESSED_POINT_BYTES`] zero bytes.
     pub fn from_hex(hex: &str) -> Result<Self, InvalidPointString> {
         let is_compressed_inf = hex
             .as_bytes()
@@ -782,6 +789,9 @@ mod conversions {
             impl TryFrom<k256::EncodedPoint> for MaybePoint {
                 type Error = InvalidPointBytes;
                 fn try_from(encoded_point: k256::EncodedPoint) -> Result<Self, Self::Error> {
+                    if encoded_point.is_identity() {
+                        return Ok(MaybePoint::Infinity);
+                    }
                     Self::from_slice(encoded_point.as_bytes())
                 }
             }
@@ -793,9 +803,15 @@ mod conversions {
             }
 
             impl From<MaybePoint> for k256::EncodedPoint {
+                /// Encodes a valid point uncompressed, and infinity as the SEC1
+                /// identity.
                 fn from(maybe_point: MaybePoint) -> Self {
-                    let uncompressed = maybe_point.serialize_uncompressed();
-                    k256::EncodedPoint::from_bytes(&uncompressed[1..]).unwrap()
+                    match maybe_point {
+                        Valid(point) => {
+                            k256::EncodedPoint::from_bytes(point.serialize_uncompressed()).unwrap()
+                        }
+                        Infinity => k256::EncodedPoint::identity(),
+                    }
                 }
             }
         }
@@ -841,10 +857,15 @@ mod conversions {
 }
 
 const POINT_INFINITY_COMPRESSED_STR: &str =
-    "000000000000000000000000000000000000000000000000000000000000000000";
+    match std::str::from_utf8(&[b'0'; 2 * COMPRESSED_POINT_BYTES]) {
+        Ok(zeros) => zeros,
+        Err(_) => unreachable!(),
+    };
 const POINT_INFINITY_UNCOMPRESSED_STR: &str =
-    "000000000000000000000000000000000000000000000000000000000000000000\
-     0000000000000000000000000000000000000000000000000000000000000000";
+    match std::str::from_utf8(&[b'0'; 2 * UNCOMPRESSED_POINT_BYTES]) {
+        Ok(zeros) => zeros,
+        Err(_) => unreachable!(),
+    };
 
 mod encodings {
     use super::*;
@@ -853,13 +874,13 @@ mod encodings {
         /// Formats the Point as a DER-compressed hex string in lower case.
         fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
             if f.sign_plus() {
-                let mut buffer = [0; 130];
+                let mut buffer = [0; 2 * UNCOMPRESSED_POINT_BYTES];
                 let encoded =
                     base16ct::lower::encode_str(&self.serialize_uncompressed(), &mut buffer)
                         .unwrap();
                 f.write_str(encoded)
             } else {
-                let mut buffer = [0; 66];
+                let mut buffer = [0; 2 * COMPRESSED_POINT_BYTES];
                 let encoded = base16ct::lower::encode_str(&self.serialize(), &mut buffer).unwrap();
                 f.write_str(encoded)
             }
@@ -869,13 +890,13 @@ mod encodings {
         /// Formats the Point as a DER-compressed hex string in upper case.
         fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
             if f.sign_plus() {
-                let mut buffer = [0; 130];
+                let mut buffer = [0; 2 * UNCOMPRESSED_POINT_BYTES];
                 let encoded =
                     base16ct::upper::encode_str(&self.serialize_uncompressed(), &mut buffer)
                         .unwrap();
                 f.write_str(encoded)
             } else {
-                let mut buffer = [0; 66];
+                let mut buffer = [0; 2 * COMPRESSED_POINT_BYTES];
                 let encoded = base16ct::upper::encode_str(&self.serialize(), &mut buffer).unwrap();
                 f.write_str(encoded)
             }
@@ -928,7 +949,8 @@ mod encodings {
         type Err = InvalidPointString;
 
         /// Parses a point from a compressed or uncompressed DER encoded hex string.
-        /// The input string should be either 33 or 65 bytes, hex-encoded.
+        /// The input string should be either [`COMPRESSED_POINT_BYTES`] or
+        /// [`UNCOMPRESSED_POINT_BYTES`] bytes, hex-encoded.
         fn from_str(s: &str) -> Result<Self, Self::Err> {
             Self::from_hex(s)
         }
@@ -938,9 +960,11 @@ mod encodings {
         type Err = InvalidPointString;
 
         /// Parses a point from a compressed or uncompressed DER encoded hex string.
-        /// The input string should be either 33 or 65 bytes, hex-encoded.
+        /// The input string should be either [`COMPRESSED_POINT_BYTES`] or
+        /// [`UNCOMPRESSED_POINT_BYTES`] bytes, hex-encoded.
         ///
-        /// Returns [`MaybePoint::Infinity`] if the input is 33-hex-encoded zero bytes.
+        /// Returns [`MaybePoint::Infinity`] if the input is hex-encoded zero bytes
+        /// of either width.
         fn from_str(s: &str) -> Result<Self, Self::Err> {
             Self::from_hex(s)
         }
@@ -951,8 +975,9 @@ mod encodings {
 
         /// Parses a compressed or uncompressed DER encoding of a point. See
         /// [`Point::serialize`] and [`Point::serialize_uncompressed`]. The slice
-        /// length should be either 33 or 65 for compressed and uncompressed
-        /// encodings respectively.
+        /// length should be either [`COMPRESSED_POINT_BYTES`] or
+        /// [`UNCOMPRESSED_POINT_BYTES`] for compressed and uncompressed encodings
+        /// respectively.
         ///
         /// Returns [`InvalidPointBytes`] if the bytes do not represent a valid
         /// non-infinity curve point.
@@ -976,131 +1001,151 @@ mod encodings {
         /// [`MaybePoint::serialize`] and [`MaybePoint::serialize_uncompressed`].
         ///
         /// Returns [`InvalidPointBytes`] if the bytes do not represent a valid
-        /// curve point, or if `bytes.len()` is neither 33 nor 65.
+        /// curve point, or if `bytes.len()` is neither [`COMPRESSED_POINT_BYTES`]
+        /// nor [`UNCOMPRESSED_POINT_BYTES`].
         ///
-        /// Also accepts 33 or 65 zero bytes, which is interpreted as the point
-        /// at infinity.
+        /// Also accepts zero bytes of either width, which is interpreted as the
+        /// point at infinity.
         fn try_from(bytes: &[u8]) -> Result<Self, Self::Error> {
-            if bool::from(bytes.ct_eq(&[0; 33]) | bytes.ct_eq(&[0; 65])) {
+            if bool::from(
+                bytes.ct_eq(&[0; COMPRESSED_POINT_BYTES])
+                    | bytes.ct_eq(&[0; UNCOMPRESSED_POINT_BYTES]),
+            ) {
                 return Ok(MaybePoint::Infinity);
             }
             Point::try_from(bytes).map(Valid)
         }
     }
 
-    impl TryFrom<&[u8; 33]> for Point {
+    impl TryFrom<&[u8; COMPRESSED_POINT_BYTES]> for Point {
         type Error = InvalidPointBytes;
 
         /// Parses a compressed DER encoding of a point. See [`Point::serialize`].
         /// Returns [`InvalidPointBytes`] if the bytes do not represent a valid
         /// non-infinity curve point.
-        fn try_from(bytes: &[u8; 33]) -> Result<Self, Self::Error> {
+        fn try_from(bytes: &[u8; COMPRESSED_POINT_BYTES]) -> Result<Self, Self::Error> {
             Self::try_from(bytes as &[u8])
         }
     }
 
-    impl TryFrom<&[u8; 33]> for MaybePoint {
+    impl TryFrom<&[u8; COMPRESSED_POINT_BYTES]> for MaybePoint {
         type Error = InvalidPointBytes;
 
         /// Parses a compressed DER encoding of a point. See [`MaybePoint::serialize`].
         /// Returns [`InvalidPointBytes`] if the bytes do not represent a valid
         /// curve point.
         ///
-        /// Also accepts 33 zero bytes, which is interpreted as the point at infinity.
-        fn try_from(bytes: &[u8; 33]) -> Result<Self, Self::Error> {
-            if bool::from(bytes.ct_eq(&[0; 33])) {
+        /// Also accepts [`COMPRESSED_POINT_BYTES`] zero bytes, which is interpreted as the point at infinity.
+        fn try_from(bytes: &[u8; COMPRESSED_POINT_BYTES]) -> Result<Self, Self::Error> {
+            if bool::from(bytes.ct_eq(&[0; COMPRESSED_POINT_BYTES])) {
                 return Ok(MaybePoint::Infinity);
             }
             Point::try_from(bytes).map(Valid)
         }
     }
 
-    impl TryFrom<[u8; 33]> for Point {
+    impl TryFrom<[u8; COMPRESSED_POINT_BYTES]> for Point {
         type Error = InvalidPointBytes;
 
         /// Parses a compressed DER encoding of a point. See [`Point::serialize`].
         /// Returns [`InvalidPointBytes`] if the bytes do not represent a valid
         /// non-infinity curve point.
-        fn try_from(bytes: [u8; 33]) -> Result<Self, Self::Error> {
+        fn try_from(bytes: [u8; COMPRESSED_POINT_BYTES]) -> Result<Self, Self::Error> {
             Self::try_from(&bytes)
         }
     }
 
-    impl TryFrom<[u8; 33]> for MaybePoint {
+    impl TryFrom<[u8; COMPRESSED_POINT_BYTES]> for MaybePoint {
         type Error = InvalidPointBytes;
 
         /// Parses a compressed DER encoding of a point. See [`MaybePoint::serialize`].
         /// Returns [`InvalidPointBytes`] if the bytes do not represent a valid
         /// curve point.
         ///
-        /// Also accepts 33 zero bytes, which is interpreted as the point at infinity.
-        fn try_from(bytes: [u8; 33]) -> Result<Self, Self::Error> {
+        /// Also accepts [`COMPRESSED_POINT_BYTES`] zero bytes, which is interpreted as the point at infinity.
+        fn try_from(bytes: [u8; COMPRESSED_POINT_BYTES]) -> Result<Self, Self::Error> {
             Self::try_from(&bytes)
         }
     }
 
-    impl TryFrom<&[u8; 65]> for Point {
+    impl TryFrom<&[u8; UNCOMPRESSED_POINT_BYTES]> for Point {
         type Error = InvalidPointBytes;
 
         /// Parses an uncompressed DER encoding of a point. See [`Point::serialize_uncompressed`].
         /// Returns [`InvalidPointBytes`] if the bytes do not represent a valid
         /// non-infinity curve point.
-        fn try_from(bytes: &[u8; 65]) -> Result<Self, Self::Error> {
+        fn try_from(bytes: &[u8; UNCOMPRESSED_POINT_BYTES]) -> Result<Self, Self::Error> {
             Self::try_from(bytes as &[u8])
         }
     }
 
-    impl TryFrom<&[u8; 65]> for MaybePoint {
+    impl TryFrom<&[u8; UNCOMPRESSED_POINT_BYTES]> for MaybePoint {
         type Error = InvalidPointBytes;
 
         /// Parses an uncompressed DER encoding of a point. See [`MaybePoint::serialize_uncompressed`].
         /// Returns [`InvalidPointBytes`] if the bytes do not represent a valid
         /// curve point.
         ///
-        /// Also accepts 65 zero bytes, which is interpreted as the point at infinity.
-        fn try_from(bytes: &[u8; 65]) -> Result<Self, Self::Error> {
-            if bool::from(bytes.ct_eq(&[0; 65])) {
+        /// Also accepts [`UNCOMPRESSED_POINT_BYTES`] zero bytes, which is interpreted as the point at infinity.
+        fn try_from(bytes: &[u8; UNCOMPRESSED_POINT_BYTES]) -> Result<Self, Self::Error> {
+            if bool::from(bytes.ct_eq(&[0; UNCOMPRESSED_POINT_BYTES])) {
                 return Ok(MaybePoint::Infinity);
             }
             Point::try_from(bytes).map(Valid)
         }
     }
 
-    impl TryFrom<[u8; 65]> for Point {
+    impl TryFrom<[u8; UNCOMPRESSED_POINT_BYTES]> for Point {
         type Error = InvalidPointBytes;
         /// Parses an uncompressed DER encoding of a point. See [`Point::serialize_uncompressed`].
         /// Returns [`InvalidPointBytes`] if the bytes do not represent a valid
         /// non-infinity curve point.
-        fn try_from(bytes: [u8; 65]) -> Result<Self, Self::Error> {
+        fn try_from(bytes: [u8; UNCOMPRESSED_POINT_BYTES]) -> Result<Self, Self::Error> {
             Self::try_from(&bytes)
         }
     }
 
-    impl TryFrom<[u8; 65]> for MaybePoint {
+    impl TryFrom<[u8; UNCOMPRESSED_POINT_BYTES]> for MaybePoint {
         type Error = InvalidPointBytes;
         /// Parses an uncompressed DER encoding of a point. See [`MaybePoint::serialize_uncompressed`].
         /// Returns [`InvalidPointBytes`] if the bytes do not represent a valid
         /// curve point.
         ///
-        /// Also accepts 65 zero bytes, which is interpreted as the point at infinity.
-        fn try_from(bytes: [u8; 65]) -> Result<Self, Self::Error> {
+        /// Also accepts [`UNCOMPRESSED_POINT_BYTES`] zero bytes, which is interpreted as the point at infinity.
+        fn try_from(bytes: [u8; UNCOMPRESSED_POINT_BYTES]) -> Result<Self, Self::Error> {
             Self::try_from(&bytes)
         }
     }
 
-    impl From<Point> for [u8; 65] {
+    impl From<Point> for [u8; UNCOMPRESSED_POINT_BYTES] {
         /// Serializes the point to DER-uncompressed format.
         fn from(point: Point) -> Self {
             point.serialize_uncompressed()
         }
     }
 
-    impl From<MaybePoint> for [u8; 65] {
+    impl From<MaybePoint> for [u8; UNCOMPRESSED_POINT_BYTES] {
         /// Serializes the point to DER-uncompressed format.
         ///
-        /// Returns an array of 65 zero bytes if `maybe_point == MaybePoint::Infinity`.
+        /// Returns [`UNCOMPRESSED_POINT_BYTES`] zero bytes if `maybe_point == MaybePoint::Infinity`.
         fn from(maybe_point: MaybePoint) -> Self {
             maybe_point.serialize_uncompressed()
+        }
+    }
+
+    impl From<Point> for [u8; COMPRESSED_POINT_BYTES] {
+        /// Serializes the point to DER-compressed format.
+        fn from(point: Point) -> Self {
+            point.serialize()
+        }
+    }
+
+    impl From<MaybePoint> for [u8; COMPRESSED_POINT_BYTES] {
+        /// Serializes the point to DER-compressed format.
+        ///
+        /// Returns [`COMPRESSED_POINT_BYTES`] zero bytes if `maybe_point == MaybePoint::Infinity`.
+        fn from(maybe_point: MaybePoint) -> Self {
+            maybe_point.serialize()
         }
     }
 }

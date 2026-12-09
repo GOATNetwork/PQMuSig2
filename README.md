@@ -16,8 +16,8 @@ time.
 None of these curves resists a quantum computer. The repo measures what moving
 BitVM2's MuSig2 off secp256k1 onto a wider curve costs.
 
-> **Research code.** Read [`ADVERSARIAL.md`](ADVERSARIAL.md) first: 17 defects
-> recorded, 14 fixed. Three are open: the P-384 and P-521 reduction has no
+> **Research code.** Read [`ADVERSARIAL.md`](ADVERSARIAL.md) first: 18 defects
+> recorded, 15 fixed. Three are open: the P-384 and P-521 reduction has no
 > constant-time audit, those paths have never been tested against an
 > adversary, and an adaptor point is not bound into the nonce coefficient. The
 > P-384 and P-521 paths are measurement devices.

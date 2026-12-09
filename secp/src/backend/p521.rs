@@ -30,6 +30,12 @@ pub(crate) fn scalar_from_be(bytes: &[u8]) -> Option<Scalar> {
 /// ADVERSARIAL.md at the repository root.
 pub const SCALAR_BYTES: usize = 66;
 
+/// Width of a compressed SEC1 point: a tag byte and the X coordinate.
+pub const COMPRESSED_POINT_BYTES: usize = 67;
+
+/// Width of an uncompressed SEC1 point: a tag byte and both coordinates.
+pub const UNCOMPRESSED_POINT_BYTES: usize = 133;
+
 /// P-521 group order `n`, big-endian, 66 bytes.
 ///
 /// n is a 521-bit prime distinct from the field prime 2^521 - 1. Taken from
@@ -273,15 +279,5 @@ impl MaybePoint {
             Self::Valid(point) => point.serialize_xonly(),
             Self::Infinity => [0; 66],
         }
-    }
-}
-
-/// Fork addition: a 133-byte uncompressed encoding, which is what a P-521
-/// point serialises to.
-impl TryFrom<&[u8; 133]> for Point {
-    type Error = InvalidPointBytes;
-
-    fn try_from(bytes: &[u8; 133]) -> Result<Self, Self::Error> {
-        Self::try_from(bytes as &[u8])
     }
 }

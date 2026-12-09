@@ -47,6 +47,9 @@ mod serde;
 pub use points::*;
 pub use scalars::*;
 
+#[cfg(test)]
+mod width_tests;
+
 #[cfg(all(test, feature = "p384"))]
 mod p384_tests;
 

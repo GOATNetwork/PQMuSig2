@@ -35,8 +35,9 @@ nonce range is.
 | 15 | empty key set panicked | correctness | panic on a caller's input | **fixed** |
 | 16 | adaptor point not bound into the nonce coefficient | protocol | forgery, if the adaptor point is chosen late | open |
 | 17 | RFC 6979 signing panicked on wide curves | correctness | no | **fixed** |
+| 18 | `secp` formatting and encodings fixed at secp256k1 widths | correctness | no | **fixed** |
 
-None of 1–6, 9, 10, 12–15 or 17 is a key-recovery or nonce-leak defect. That is a
+None of 1–6, 9, 10, 12–15, 17 or 18 is a key-recovery or nonce-leak defect. That is a
 claim, not a hope, and each entry below states the reasoning. Defects 11 and 16
 are forgery-class under the conditions their entries state.
 
@@ -55,6 +56,9 @@ upstream too.
 
 Defect 17 was found the same day, while moving the hash call sites onto the
 ciphersuites.
+
+Defect 18 was found the same day, when a test that formats a public key with
+`{:?}` panicked on P-384.
 
 ---
 
@@ -521,6 +525,74 @@ wide-curve RFC 6979 would need the curve's own hash and a `qlen`-wide
 
 ---
 
+## 18. `secp` formatting and encodings fixed at secp256k1 widths
+
+**Location** `secp/src/points.rs`, `secp/src/scalars.rs`, `secp/src/serde.rs`
+
+Defect 5 again, one crate down. Its fix derived the widths in `musig2`'s wire
+types and left `secp`'s own encoding surface at secp256k1's: 32-byte scalars,
+33- and 65-byte points, and their 64-, 66- and 130-character hex forms.
+
+| Site | Was | Now |
+|---|---|---|
+| `Scalar` hex | 64-character buffer | `2 * SCALAR_BYTES` |
+| `Point` hex, `Display`, `Debug` | 66- and 130-character buffers | `2 * COMPRESSED_POINT_BYTES`, `2 * UNCOMPRESSED_POINT_BYTES` |
+| `Point::serialize_uncompressed` | `[u8; 65]` | `[u8; UNCOMPRESSED_POINT_BYTES]` |
+| `Point::from_hex` | 65-byte buffer | `UNCOMPRESSED_POINT_BYTES` |
+| zero scalar, infinity as hex | 64, 66 and 130 zeros | the backend's widths |
+| zero and infinity detection in byte decoding | 32, 33 and 65 bytes | the backend's widths |
+| array conversions | `[u8; 32]`, `[u8; 33]`, `[u8; 65]` | the backend's widths |
+| serde | 32- and 65-byte buffers | the backend's widths |
+| `k256::EncodedPoint::from(MaybePoint)` | dropped the tag byte | the uncompressed point, or the SEC1 identity |
+
+A probe against the unfixed crates:
+
+```
+                                          P-384     P-521
+format!("{:x}", scalar)                   panic     panic
+format!("{:?}", point), point.to_string() panic     panic
+point.serialize_uncompressed()            panic     panic
+Point::from_hex(compressed hex)           ok        fails
+MaybeScalar::Zero, written then read      fails     fails
+MaybePoint::Infinity, written then read   fails     fails
+AggNonce with an infinity, decoded        fails     fails
+format!("{:?}", agg_nonce)                panic     panic
+```
+
+The `EncodedPoint` row is older than the fork. Upstream secp 0.7.0
+builds the `EncodedPoint` from the uncompressed encoding with its tag byte cut
+off, which no SEC1 parser accepts, so the conversion panicked on k256 as well,
+for every point including infinity.
+
+**Why nothing caught it.** `secp`'s own test modules use secp256k1 vectors and
+are gated off the wide curves. `p384_tests` and `p521_tests` check `serialize`
+widths but never format a point or a scalar. `tests/wire_roundtrip.rs`
+round-trips `PubNonce` and `SecNonce` but not `AggNonce`, the one nonce type
+that can hold infinity.
+
+**What it enables.** Nothing an attacker can use. On P-384 and P-521,
+printing a point, a public key for instance, with `{}` or `{:?}` panicked, as
+did `{:?}` on anything holding one: nonces, and lifted and adaptor signatures.
+Printing a scalar in hex panicked too. An `AggNonce` or `AdaptorSignature`
+holding infinity could be encoded but not decoded. A dishonest signer can force
+an aggregate nonce to infinity by choosing its nonce last. BIP-327 lets such a
+session go on to partial signatures so the cheater is identified; here it
+aborted at decoding instead. Any signer can abort a session by not answering,
+so this gives a cheater nothing new. The zero and infinity hex strings were the
+only silent outputs: wrong width, and refused on reading.
+
+**Status** fixed. Two backend constants join `SCALAR_BYTES`:
+`COMPRESSED_POINT_BYTES` and `UNCOMPRESSED_POINT_BYTES`, and every site above
+takes its width from them. On secp256k1 every type and encoding is unchanged,
+apart from the `EncodedPoint` conversion, which panicked before. On the wide
+curves the array conversions now take the curve's widths; at secp256k1's
+widths they never succeeded there. `secp/src/width_tests.rs` and the
+`width_tests` modules in `musig2`'s `nonces` and `signature` run on all four
+backends, without vectors. The `musig2` ones fail on P-384 and P-521 against
+the unfixed `secp`.
+
+---
+
 ## Test vectors
 
 `musig2/src/test_vectors/` holds the official BIP-327 vectors, from
@@ -606,7 +678,9 @@ appended before it can be read.
 The ciphersuites change every hash output on P-384 and P-521 again: keys,
 nonces and signatures from earlier builds of those backends do not verify.
 Defect 17 removes `deterministic` from those builds; it never produced a
-signature there.
+signature there. Defect 18 changes no signature or wire encoding: on P-384 and
+P-521 it changes only paths that panicked, failed, or wrote a zero or infinity
+at the wrong width.
 
 secp256k1 is unchanged throughout, which is the property that matters most: the
 BIP-327 compatibility test still passes, and
@@ -622,7 +696,8 @@ P-521       lib 20   wire 5   hash 5     fixver 4     e2e 6   protocol 4   parti
 ## The pattern, restated
 
 Defects 1 through 6 are all the same mistake: a width or a hash stated as a
-literal where it should have been derived.
+literal where it should have been derived. Defect 18 is the same mistake in the
+crate beneath: the fix for defect 5 stopped at the crate boundary.
 
 That is not a coincidence. The original crate was written for one curve, so
 every constant was correct, and correctness by accident is indistinguishable

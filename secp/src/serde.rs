@@ -1,6 +1,9 @@
 #![cfg(feature = "serde")]
 
-use super::{MaybePoint, MaybeScalar, Point, Scalar};
+use super::{
+    MaybePoint, MaybeScalar, Point, Scalar, COMPRESSED_POINT_BYTES, SCALAR_BYTES,
+    UNCOMPRESSED_POINT_BYTES,
+};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -30,12 +33,12 @@ impl Serialize for MaybeScalar {
 
 impl<'de> Deserialize<'de> for MaybeScalar {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let mut bytes = [0; 32];
+        let mut bytes = [0; SCALAR_BYTES];
         serdect::array::deserialize_hex_or_bin(&mut bytes, deserializer)?;
         MaybeScalar::try_from(bytes).map_err(|_| {
             serde::de::Error::invalid_value(
                 serde::de::Unexpected::Bytes(&bytes),
-                &"a 32-byte array representing a scalar",
+                &format!("a {SCALAR_BYTES}-byte array representing a scalar").as_str(),
             )
         })
     }
@@ -67,18 +70,22 @@ impl Serialize for MaybePoint {
 
 impl<'de> Deserialize<'de> for MaybePoint {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let mut buffer = [0; 65];
+        let mut buffer = [0; UNCOMPRESSED_POINT_BYTES];
         let bytes = serdect::slice::deserialize_hex_or_bin(&mut buffer, deserializer)?;
         MaybePoint::try_from(bytes).map_err(|_| {
             serde::de::Error::invalid_value(
                 serde::de::Unexpected::Bytes(&bytes),
-                &"a 33-byte array representing a compressed curve point or infinity",
+                &format!(
+                    "a {COMPRESSED_POINT_BYTES}- or {UNCOMPRESSED_POINT_BYTES}-byte array \
+                     representing a curve point or infinity"
+                )
+                .as_str(),
             )
         })
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(feature = "p384"), not(feature = "p521")))]
 mod tests {
     use super::*;
 

@@ -1164,3 +1164,46 @@ mod tests {
         assert_eq!(extracted_key, alice_seckey);
     }
 }
+
+#[cfg(test)]
+mod width_tests {
+    use super::*;
+
+    fn sample_secnonce() -> SecNonce {
+        SecNonce::new(
+            Scalar::try_from(0x1111_u128).unwrap(),
+            Scalar::try_from(0x2222_u128).unwrap(),
+            Scalar::try_from(0x3333_u128).unwrap().base_point_mul(),
+        )
+    }
+
+    #[test]
+    fn nonces_format_and_parse_on_every_backend() {
+        let secnonce = sample_secnonce();
+        let hex = format!("{:x}", secnonce);
+        assert_eq!(hex.len(), 2 * SEC_NONCE_SIZE);
+        assert_eq!(hex.parse::<SecNonce>().unwrap(), secnonce);
+        assert!(format!("{:?}", secnonce).contains(&format!("{:x}", secnonce.pubkey)));
+
+        let pubnonce = secnonce.public_nonce();
+        let hex = pubnonce.to_string();
+        assert_eq!(hex.len(), 2 * PUB_NONCE_SIZE);
+        assert_eq!(hex.parse::<PubNonce>().unwrap(), pubnonce);
+        assert!(format!("{:?}", pubnonce).contains(&format!("{:x}", pubnonce.R1)));
+    }
+
+    #[test]
+    fn agg_nonce_with_infinity_round_trips() {
+        let generator = MaybePoint::Valid(Point::generator());
+        for agg in [
+            AggNonce::new(MaybePoint::Infinity, generator),
+            AggNonce::new(generator, MaybePoint::Infinity),
+            AggNonce::new(MaybePoint::Infinity, MaybePoint::Infinity),
+        ] {
+            assert_eq!(AggNonce::from_bytes(&agg.to_bytes()).unwrap(), agg);
+            assert_eq!(agg.to_string().parse::<AggNonce>().unwrap(), agg);
+            assert_eq!(agg.to_string().len(), 2 * PUB_NONCE_SIZE);
+            assert!(format!("{:?}", agg).contains("Infinity"));
+        }
+    }
+}
