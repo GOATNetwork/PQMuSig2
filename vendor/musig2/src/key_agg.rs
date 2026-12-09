@@ -2,9 +2,8 @@ use secp::{MaybePoint, MaybeScalar, Point, Scalar, G};
 use std::collections::HashMap;
 
 use crate::errors::{DecodeError, InvalidSecretKeysError, KeyAggError, TweakError};
-use crate::{tagged_hashes, BinaryEncoding};
+use crate::BinaryEncoding;
 
-use sha2::Digest as _;
 use subtle::ConstantTimeEq as _;
 
 /// Represents an aggregated and tweaked public key.

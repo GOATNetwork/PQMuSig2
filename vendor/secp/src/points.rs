@@ -9,7 +9,10 @@ use super::{MaybeScalar, Scalar};
 use subtle::ConstantTimeEq as _;
 
 #[cfg(all(any(feature = "k256", feature = "p384", feature = "p521"), not(feature = "secp256k1")))]
-use k256::elliptic_curve::point::{AffineCoordinates as _, DecompactPoint as _};
+use k256::elliptic_curve::point::AffineCoordinates as _;
+
+#[cfg(all(feature = "k256", not(feature = "secp256k1"), not(feature = "p384"), not(feature = "p521")))]
+use k256::elliptic_curve::point::DecompactPoint as _;
 
 #[cfg(any(feature = "p384", feature = "p521"))]
 use crate::k256;

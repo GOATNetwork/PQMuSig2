@@ -1,7 +1,6 @@
 use crate::errors::VerifyError;
 use crate::{
-    compute_challenge_hash_tweak, tagged_hashes, xor_bytes, AdaptorSignature, CompactSignature,
-    LiftedSignature, NonceSeed,
+    compute_challenge_hash_tweak, AdaptorSignature, CompactSignature, LiftedSignature, NonceSeed,
 };
 
 use secp::{MaybePoint, MaybeScalar, Point, Scalar, G};
@@ -9,7 +8,6 @@ use secp::{MaybePoint, MaybeScalar, Point, Scalar, G};
 #[cfg(any(test, feature = "rand"))]
 use rand::SeedableRng as _;
 
-use sha2::Digest as _;
 use subtle::ConstantTimeEq as _;
 
 /// Create a [BIP340-compatible](https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki)

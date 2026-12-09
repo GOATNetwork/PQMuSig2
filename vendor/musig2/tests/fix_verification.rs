@@ -3,7 +3,7 @@
 //! A fix that changes nothing is unfalsifiable. These tests pin the new
 //! behaviour so a regression back to the old code fails.
 
-use musig2::hash::{Hasher, Sha256Hasher, Sha384Hasher, Sha512Hasher, Shake256Hasher, hasher_for_order};
+use musig2::hash::{Hasher, Sha256Hasher, Sha384Hasher, Sha512Hasher, hasher_for_order};
 use musig2::widths;
 
 /// Fix 3: selection now has SHA-384 and SHA-512 branches.

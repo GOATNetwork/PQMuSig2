@@ -1,9 +1,8 @@
 use crate::errors::{SigningError, VerifyError};
-use crate::{tagged_hashes, AggNonce, KeyAggContext, PubNonce, SecNonce};
+use crate::{AggNonce, KeyAggContext, PubNonce, SecNonce};
 
 use secp::{MaybePoint, MaybeScalar, Point, Scalar, G};
 
-use sha2::Digest as _;
 
 /// The size of a serialized partial signature in bytes.
 /// Fork addition: derived from the active backend. secp256k1 gives 32,

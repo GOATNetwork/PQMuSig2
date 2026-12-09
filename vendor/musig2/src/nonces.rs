@@ -1,9 +1,8 @@
 use crate::errors::DecodeError;
-use crate::{tagged_hashes, BinaryEncoding};
+use crate::BinaryEncoding;
 
 use secp::{MaybePoint, MaybeScalar, Point, Scalar, G};
 
-use sha2::Digest as _;
 
 /// The size of a serialized [`SecNonce`] in bytes.
 /// Fork addition: derived from the active backend. secp256k1 gives 64,
