@@ -1,26 +1,28 @@
 # PQMuSig2
 
 A fork of [musig2](https://github.com/conduition/musig2) 0.1.1 that runs the
-MuSig2 protocol on four curves — secp256k1, P-384 and P-521 — behind one
-abstracted hash layer.
+MuSig2 protocol on three curves — secp256k1 (through two backends, libsecp256k1
+and k256), P-384 and P-521 — behind one abstracted hash layer.
 
-**Read [`ADVERSARIAL.md`](ADVERSARIAL.md) before using it.** Six defects were
-found and fixed; two assurance gaps remain open. The secp256k1 path is
+**Read [`ADVERSARIAL.md`](ADVERSARIAL.md) before using it.** Thirteen defects
+were found and fixed; three remain open: two assurance gaps and an
+adaptor-signature caveat. The secp256k1 path is
 byte-identical to BIP-327 and is the only part with a claim to readiness. The
 P-384 and P-521 paths are measurement devices that have never met an adversary.
 
 ## The fork
 
 ```bash
-cd vendor/musig2
+cd musig2
 cargo test --lib                                        # secp256k1, BIP-327 compatible
 cargo test --no-default-features --features p521,rand --test p521_musig2
 cargo test --features rand --test party_counts          # 3,5,7,11,13,17,21 parties
 cargo bench --no-default-features --features p521,rand --bench protocol
 ```
 
-The public API is unchanged from musig2 0.1.1. See `PROVENANCE.md` for what
-changed internally, and `NOTICE` for attribution.
+The public API is musig2 0.1.1's, plus the BIP-327 changes upstream made later:
+a `SecNonce` carries the signer's public key, and tweaks accept zero. See
+`docs/PROVENANCE.md` for what changed, and `NOTICE` for attribution.
 
 ---
 
@@ -28,14 +30,10 @@ What retargeting MuSig2 to a wider curve actually requires — and what it costs
 
 A measurement, not a migration path. The question came out of a Bitcoin
 post-quantum migration design: can the MuSig2 implementation BitVM2 runs be moved
-off secp256k1 onto P-384 or P-521? The audit of that crate
-([`RUST-CRATE-AUDIT.md`](RUST-CRATE-AUDIT.md)) concluded no. This repo built the
-generic version anyway and measured what dissolved, what did not, and what it
-costs in performance.
-
-**Read [`ADVERSARIAL.md`](ADVERSARIAL.md) first.** Four defects are open. The
-secp256k1 path is BIP-327 compatible; the P-384 and P-521 paths are measurement
-devices and have never been tested against an adversary.
+off secp256k1 onto P-384 or P-521? The audit of that crate concluded no: the upstream implementation is hardcoded
+to secp256k1 at every point that matters. This repo built the generic version
+anyway and measured what dissolved, what did not, and what it costs in
+performance.
 
 ## The short answer
 
@@ -45,33 +43,38 @@ curve is a type parameter. One part does not, and it is the part that matters.
 **Dissolves:** wire widths, point serialization, the curve order.
 
 **Does not dissolve:** the hash output width. SHA-256 produces 32 bytes. A
-384-bit order needs 48; a 521-bit order needs 66. Switching to SHAKE256 changes
-the challenge, the nonce coefficient, the key aggregation coefficients and the
-nonce itself — so a wider-curve MuSig2 is a *different scheme*, not the same
+384-bit order needs 48; a 521-bit order needs 66. Switching to a wider hash
+(SHA-384 for P-384, SHAKE256 for P-521) changes the challenge, the nonce
+coefficient, the key aggregation coefficients and the nonce itself — so a wider-curve MuSig2 is a *different scheme*, not the same
 scheme with a parameter changed.
 
 ## Run
 
-The three packages form a workspace. `vendor/musig2` is the entry point; the
-root crate holds the original width analysis, kept for reference.
+The three packages form a workspace. `musig2` is the entry point; `analysis`
+holds the original width analysis, kept for reference.
 
 ```bash
-cargo test --workspace
+cargo test --workspace                       # default features: secp256k1, no rand
 
 # Full test suite across all four backends
-cd vendor/secp   && for f in secp256k1 k256 p384 p521; do \
+cd secp          && for f in secp256k1 k256 p384 p521; do \
                     cargo test --no-default-features --features $f --lib; done
-cd ../musig2     && cargo test --lib \
-                    && cargo test --features rand --test party_counts \
-                    && cargo test --no-default-features --features p521,rand \
-                         --test p521_musig2 --test party_counts
+cd ../musig2     && cargo test --features rand \
+                    && cargo test --no-default-features --features k256,rand \
+                    && for f in p384 p521; do \
+                         cargo test --no-default-features --features $f,rand --lib --tests; done
 
 # Benchmarks
 cargo bench --features rand                                       # secp256k1
 cargo bench --no-default-features --features p521,rand --bench protocol
 ```
 
-`FOUR-CURVES.md` has the results; `PUBLISHING.md` has the reproduction notes.
+The doc examples are written for secp256k1, so the P-384 and P-521 runs skip
+them with `--lib --tests`. The tests that draw randomness need the `rand`
+feature and are skipped without it.
+
+`docs/FOUR-CURVES.md` has the results; `docs/PUBLISHING.md` has the
+reproduction notes.
 
 ## What the measurements show
 
@@ -85,7 +88,8 @@ secp256k1   n=256  scalar=32  point=33  secN=64  pubN=66  psig=32  sig=64
 ```
 
 Those are `SEC_NONCE_SIZE`, `PUB_NONCE_SIZE`, `PARTIAL_SIGNATURE_SIZE` and
-`SCHNORR_SIGNATURE_SIZE` as written in the crate.
+`SCHNORR_SIGNATURE_SIZE` as written in musig2 0.1.1. The fork's
+`SEC_NONCE_SIZE` is now 97, BIP-327's format, which carries the public key.
 
 Worth noting: `elliptic-curve`'s own documentation names P-521 as a case where
 the field width is not a multiple of 8, so `CompressedPointSize` already handles
@@ -107,8 +111,9 @@ against a 521-bit modulus, leaving the top nine bits zero; roughly 60 signatures
 recovered the key. musig2 0.1.1 on P-521 would be worse — 256 bits against 521
 leaves 265 unreachable.
 
-The fork implements both constructions and asserts they **disagree**, in a test
-named `shake256_is_a_prefix_extension_of_sha256_not_equal_to_it`, specifically to
+The fork implements both constructions and asserts they **disagree**, in
+`the_two_constructions_disagree` (and, in the analysis crate,
+`shake256_is_a_prefix_extension_of_sha256_not_equal_to_it`), specifically to
 prevent a silent switch.
 
 There is also an API-level reason they cannot be interchanged: SHA-256 implements
@@ -138,27 +143,34 @@ identity was wrong.
 
 | Path | What it is |
 |---|---|
-| `src/lib.rs` | Width derivation, generic over the curve |
-| `src/hash.rs` | Both hash constructions, and the test that they differ |
-| `src/bin/widths.rs` | The reporting binary |
-| `vendor/secp/` | Fork of `secp` 0.3.0: four curve backends |
-| `vendor/musig2/` | Fork of `musig2` 0.1.1: protocol over any backend |
-| `ADVERSARIAL.md` | **Every known defect, and what it does not enable** |
-| `PUBLISHING.md` | Why this should not be released as a library yet |
-| `FOUR-CURVES.md` | Test and benchmark results across all four backends |
-| `P521-FEASIBILITY.md` | P-521 backend: what it took, and two corrections |
-| `HASH-RESEARCH.md` | Which hash each curve needs, and who says so |
-| `PERFORMANCE.md` | Measurements and what they are not |
-| `RUST-CRATE-AUDIT.md` | Why musig2 0.1.1 cannot be retargeted |
-| `BITVM2-COUPLING.md` | The Taproot stop, traced through goat's bridge |
-| `BITVM-GC-COMMITTEE.md` | Three more couplings in bitvm-gc's committee path |
+| `musig2/` | **The entry point.** Fork of `musig2` 0.1.1: protocol over any backend |
+| `secp/` | Fork of `secp` 0.3.0: the curve abstraction, four backends; per-curve code in `src/backend/` |
+| `analysis/` | The original width analysis, kept for reference |
+| `docs/` | The records below, other than `ADVERSARIAL.md` |
+
+### Documents describing current state
+
+| Document | What it covers |
+|---|---|
+| `ADVERSARIAL.md` | **Every defect, fixed and open, and what each does not enable** |
+| `docs/PROVENANCE.md` | What changed from upstream, and why a new repo |
+| `docs/FOUR-CURVES.md` | Test and benchmark results, including party counts 3–21 |
+| `docs/PERFORMANCE.md` | The original measurements, and what they are not |
+| `docs/PUBLISHING.md` | Why this carries no version number |
+| `NOTICE`, `LICENSE`, `docs/PROVENANCE.md` | Attribution. Both upstream crates are Unlicense. |
+
+The eight investigation notes that produced these documents are not part of this
+repository. They recorded the sequence in which the work was done, including
+three claims that turned out to be false; `ADVERSARIAL.md` carries the ones that
+still matter.
 
 ## What this is not
 
 **It is not production software, and it should not be published as a library.**
-Four defects are open and none of the wide-curve paths has been tested against
-an adversary. `ADVERSARIAL.md` records all of them; `PUBLISHING.md` explains why
-the answer is not yet.
+Thirteen defects were found and fixed. Three remain open, and one is
+disqualifying on its own: none of the wide-curve paths has been tested against an
+adversary. `ADVERSARIAL.md` records all sixteen; `docs/PUBLISHING.md` explains
+why the answer is not yet.
 
 The secp256k1 path is byte-identical to BIP-327 and is the only part with a
 claim to readiness. The P-384 and P-521 paths are measurement devices.
@@ -168,23 +180,23 @@ because the hash differs. That was the finding, and building the protocol
 generically confirmed it rather than changed it.
 
 An earlier revision of this section said the protocol was not implemented here.
-That stopped being true: `vendor/musig2` now signs and verifies on all four
-backends, including full multi-party sessions at 2 through 21 parties.
+That stopped being true: `musig2` now signs and verifies on all four
+backends, including full multi-party sessions at 2, 3, 5, 7, 11, 13, 17 and 21
+parties.
 
 ## The larger point
 
-The three audit documents describe couplings below the crate: Taproot sighashing
+The audit of the crate BitVM2 uses found couplings below it: Taproot sighashing
 and witness format, deterministic nonces folded into a consensus hash, BIP-32 key
-derivation. Those are consensus-level and protocol-level constraints respectively.
+derivation. Those are consensus-level and protocol-level constraints.
 
 No amount of retargeting musig2 addresses them. Any proposal that frames "port
 MuSig2 to P-521" as a library upgrade is missing the layer that matters.
 
 ## License
 
-Upstream is **Unlicense** (public domain) for both `musig2` 0.1.1 and `secp`
-0.3.0. This fork has no `LICENSE` file yet — see `PUBLISHING.md`, which is one
-of the things blocking publication.
+**Unlicense** (public domain), matching upstream: both `musig2` 0.1.1 and `secp`
+0.3.0 are Unlicense. See `LICENSE`, and `NOTICE` for attribution.
 
 An earlier revision of this section claimed "MIT OR Apache-2.0". That was never
 true and contradicted the vendored crates' own manifests.

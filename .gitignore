@@ -7,11 +7,11 @@
 # This fork's build depends on `p521` resolving to 0.13.x. The 0.14 line
 # requires `elliptic-curve` 0.14 while `secp` uses 0.13, so an unrespected lock
 # file produces a build failure that looks like a code problem rather than a
-# version problem. See P521-FEASIBILITY.md.
+# version problem. See docs/PROVENANCE.md.
 #
 # For a library, ignoring Cargo.lock is conventional; for a fork whose
 # correctness depends on a dependency version range, committing it is the
-# lesser evil. The lock is committed at the workspace root and under vendor/.
+# lesser evil. The lock is committed at the workspace root.
 
 # cargo-vendor / cargo-package artifacts, not source.
 .cargo-ok
