@@ -513,24 +513,20 @@ impl KeyAggContext {
 /// Hash the participant list, binding every key-aggregation coefficient to it.
 ///
 /// Fork fix. This was hardcoded to `Sha256Hasher` at 32 bytes while every
-/// other protocol hash went through `hasher_for_order`. On P-384 and P-521
-/// that left the list binding narrower than the curve order, which is the same
-/// class of mistake as the nonce-width bug -- though not exploitable, because
-/// the coefficient hash that consumes this output is wide, so exploiting it
-/// would need a SHA-256 collision rather than a narrow nonce range.
+/// other protocol hash followed the backend. On P-384 and P-521 that left the
+/// list binding narrower than the curve order, which is the same class of
+/// mistake as the nonce-width bug -- though not exploitable, because the
+/// coefficient hash that consumes this output is wide, so exploiting it would
+/// need a SHA-256 collision rather than a narrow nonce range.
 ///
 /// Returns `Vec<u8>` rather than `[u8; 32]` because the width now follows the
 /// backend. The secp256k1 output is unchanged.
 fn hash_pubkeys<P: std::borrow::Borrow<Point>>(ordered_pubkeys: &[P]) -> Vec<u8> {
-    let mut state = crate::hash::TaggedHashState::new(
-        crate::hash::hasher_for_order(crate::widths::order_bits()),
-        crate::hash::tags::KEYAGG_LIST,
-        crate::widths::HASH,
-    );
+    let mut hash = crate::ciphersuite::TaggedHash::new(crate::hash::tags::KEYAGG_LIST);
     for pubkey in ordered_pubkeys {
-        state.update(&pubkey.borrow().serialize());
+        hash.update(&pubkey.borrow().serialize());
     }
-    state.finalize_vec()
+    hash.to_bytes().to_vec()
 }
 
 fn compute_key_aggregation_coefficient(
@@ -542,18 +538,10 @@ fn compute_key_aggregation_coefficient(
         return MaybeScalar::one();
     }
 
-    let mut state = crate::hash::TaggedHashState::new(
-        crate::hash::hasher_for_order(crate::widths::order_bits()),
-        crate::hash::tags::KEYAGG_COEFF,
-        crate::widths::HASH,
-    );
-    state.update(pk_list_hash);
-    state.update(&pubkey.serialize());
-    let hash = state.finalize_vec();
-
-    let hash_arr: [u8; crate::widths::HASH] =
-        hash.try_into().expect("key agg hash width matches the backend");
-    MaybeScalar::reduce_from(&hash_arr)
+    crate::ciphersuite::TaggedHash::new(crate::hash::tags::KEYAGG_COEFF)
+        .update(pk_list_hash)
+        .update(&pubkey.serialize())
+        .to_scalar()
 }
 
 impl PartialEq for KeyAggContext {

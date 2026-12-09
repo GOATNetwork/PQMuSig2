@@ -395,19 +395,12 @@ impl<'snb> SecNonceBuilder<'snb> {
     /// [BIP327](https://github.com/bitcoin/bips/blob/master/bip-0327.mediawiki),
     /// except in the extremely unlikely case of a hash reducing to zero.
     pub fn build(self) -> SecNonce {
-        // Build the nonce input once, then hash it twice with the two
-        // discriminator bytes. The original clones the seeded hash state for
-        // the second pass; a boxed hasher is not Clone, so the message is
-        // buffered instead and hashed per discriminator.
         let mut nonce_input = match self.seckey {
             Some(seckey) => {
-                let mut aux_state = crate::hash::TaggedHashState::new(
-                    crate::hash::hasher_for_order(crate::widths::order_bits()),
-                    crate::hash::tags::MUSIG_AUX,
-                    crate::widths::HASH,
-                );
-                aux_state.update(&self.nonce_seed_bytes);
-                let nonce_seed_hash = aux_state.finalize_vec();
+                let nonce_seed_hash =
+                    crate::ciphersuite::TaggedHash::new(crate::hash::tags::MUSIG_AUX)
+                        .update(&self.nonce_seed_bytes)
+                        .to_bytes();
                 crate::nonces::xor_slices(&seckey.serialize(), &nonce_seed_hash)
             }
             None => self.nonce_seed_bytes.to_vec(),
@@ -454,40 +447,14 @@ impl<'snb> SecNonceBuilder<'snb> {
             nonce_input.extend_from_slice(extra_input.as_ref());
         }
 
-        // Clone the state and append the discriminator, as the original does.
-        // The original clones the seeded hash state and appends the
-        // discriminator. A boxed hasher is not Clone, so rebuild each state
-        // from the order and the buffered message instead.
-        let order = crate::widths::order_bits();
-        let width = crate::widths::HASH;
+        let mut nonce_hash = crate::ciphersuite::TaggedHash::new(crate::hash::tags::MUSIG_NONCE);
+        nonce_hash.update(&nonce_input);
 
-        let mut h1 = crate::hash::TaggedHashState::new(
-            crate::hash::hasher_for_order(order),
-            crate::hash::tags::MUSIG_NONCE,
-            width,
-        );
-        h1.update(&nonce_input);
-        h1.update(&[0]);
-        let hash1 = h1.finalize_vec();
-
-        let mut h2 = crate::hash::TaggedHashState::new(
-            crate::hash::hasher_for_order(order),
-            crate::hash::tags::MUSIG_NONCE,
-            width,
-        );
-        h2.update(&nonce_input);
-        h2.update(&[1]);
-        let hash2 = h2.finalize_vec();
-
-        let hash1_arr: [u8; crate::widths::HASH] =
-            hash1.try_into().expect("nonce hash width matches the backend");
-        let k1 = match MaybeScalar::reduce_from(&hash1_arr) {
+        let k1 = match nonce_hash.clone().update(&[0]).to_scalar() {
             MaybeScalar::Zero => Scalar::one(),
             MaybeScalar::Valid(k) => k,
         };
-        let hash2_arr: [u8; crate::widths::HASH] =
-            hash2.try_into().expect("nonce hash width matches the backend");
-        let k2 = match MaybeScalar::reduce_from(&hash2_arr) {
+        let k2 = match nonce_hash.clone().update(&[1]).to_scalar() {
             MaybeScalar::Zero => Scalar::one(),
             MaybeScalar::Valid(k) => k,
         };
@@ -734,20 +701,14 @@ impl AggNonce {
     where
         S: From<MaybeScalar>,
     {
-        let mut state = crate::hash::TaggedHashState::new(
-            crate::hash::hasher_for_order(crate::widths::order_bits()),
-            crate::hash::tags::MUSIG_NONCECOEF,
-            crate::widths::HASH,
-        );
-        state.update(&self.R1.serialize());
-        state.update(&self.R2.serialize());
-        state.update(&aggregated_pubkey.into().serialize_xonly());
-        state.update(message.as_ref());
-        let hash = state.finalize_vec();
-        let hash: [u8; crate::widths::HASH] =
-            hash.try_into().expect("noncecoef hash width matches the backend");
+        let b = crate::ciphersuite::TaggedHash::new(crate::hash::tags::MUSIG_NONCECOEF)
+            .update(&self.R1.serialize())
+            .update(&self.R2.serialize())
+            .update(&aggregated_pubkey.into().serialize_xonly())
+            .update(message.as_ref())
+            .to_scalar();
 
-        S::from(MaybeScalar::reduce_from(&hash))
+        S::from(b)
     }
 
     /// Computes the final public nonce point, published with the aggregated signature.

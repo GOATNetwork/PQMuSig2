@@ -58,7 +58,8 @@ trade, recorded in `ADVERSARIAL.md`.
 |---|---|
 | `widths` module | new; derives every wire width from the backend |
 | `hash` module | new `Hasher` trait with SHA-256, SHA-384, SHA-512 and SHAKE256 implementations, and `hasher_for_order` |
-| Hash call sites | 10 sites routed through the abstraction |
+| `ciphersuite` module | new; one hash suite per curve. BIP-327 on secp256k1; RFC 9380 under a suite ID on P-384 and P-521 |
+| Hash call sites | every protocol hash routed through `ciphersuite` |
 | `hash_pubkeys` | was hardcoded to SHA-256; now derives |
 | Nonce binding | length prefixes were hardcoded 33/32; now derive |
 | Wire serialization | four hardcoded widths fixed |
@@ -68,6 +69,7 @@ trade, recorded in `ADVERSARIAL.md`.
 | Nonce generation | absent inputs encoded as BIP-327 specifies. From upstream 0.1.2 |
 | Tweaks | accept zero. From upstream 0.4.1 |
 | `KeyAggContext::new` | an empty key set is an error, not a panic |
+| `deterministic` | gated to the secp256k1 curve; it panicked on P-384 and P-521 |
 
 The public API is musig2 0.1.1's except for the BIP-327 changes ported from
 later upstream releases. `SecNonce::new`, `SecNonce::random` and the
@@ -90,14 +92,15 @@ assumed:
 **Every other curve is a different scheme.** The hash construction differs, so
 the challenge, the nonce coefficient, the key-aggregation coefficients and the
 nonce itself all differ. A musig2 signature on P-384 or P-521 is not compatible
-with musig2 0.1.1 on any curve.
+with musig2 0.1.1 on any curve. `docs/CIPHERSUITES.md` specifies each of those
+schemes as a named ciphersuite, with test vectors.
 
 That was the finding this work started from, and building the generic version
 confirmed it rather than changed it.
 
 ## Known defects
 
-See `ADVERSARIAL.md`. Thirteen defects were found and fixed; three remain
+See `ADVERSARIAL.md`. Fourteen defects were found and fixed; three remain
 open. The fixed defects changed output on P-384 and P-521, so signatures
 produced by earlier builds of those backends are incompatible.
 

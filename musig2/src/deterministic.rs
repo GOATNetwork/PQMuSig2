@@ -13,6 +13,9 @@
 //! This is safe in a single-signer environment only (not for MuSig).
 //! For deterministic nonces in a multi-signer environment, you will need
 //! zero-knowledge proofs. See [this paper for details](https://eprint.iacr.org/2020/1057.pdf).
+//!
+//! Available on secp256k1 only. The derivation is HMAC-SHA-256 over 32-byte
+//! buffers, which does not fit a P-384 or P-521 key.
 use secp::{MaybePoint, Scalar};
 
 use crate::{AdaptorSignature, LiftedSignature};
@@ -109,10 +112,7 @@ where
     crate::sign_solo(seckey, message, aux)
 }
 
-// Fork note: gated out under p384. These tests embed secp256k1 test
-// vectors and fixed-width arrays. P-384 coverage lives in
-// tests/p384_e2e.rs and tests/p384_musig2.rs.
-#[cfg(all(test, not(feature = "p384"), not(feature = "p521")))]
+#[cfg(test)]
 mod tests {
     use super::*;
 

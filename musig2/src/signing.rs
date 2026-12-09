@@ -24,29 +24,13 @@ pub fn compute_challenge_hash_tweak<S: From<MaybeScalar>>(
     aggregated_pubkey: &Point,
     message: impl AsRef<[u8]>,
 ) -> S {
-    // Routed through the hash abstraction, with the hasher and width selected
-    // by the active backend rather than fixed.
-    //
-    // On secp256k1 this is byte-identical to the original: a test in
-    // hash::state_tests asserts the SHA-256 state reproduces
-    // BIP0340_CHALLENGE_TAG_HASHER exactly, and the 29-test suite passes
-    // against the official BIP-340 vectors.
-    let mut state = crate::hash::TaggedHashState::new(
-        crate::hash::hasher_for_order(crate::widths::order_bits()),
-        crate::hash::tags::BIP0340_CHALLENGE,
-        crate::widths::HASH,
-    );
-    state.update(final_nonce_xonly);
-    state.update(&aggregated_pubkey.serialize_xonly());
-    state.update(message.as_ref());
-    let hash = state.finalize_vec();
+    let e = crate::ciphersuite::TaggedHash::new(crate::hash::tags::BIP0340_CHALLENGE)
+        .update(final_nonce_xonly)
+        .update(&aggregated_pubkey.serialize_xonly())
+        .update(message.as_ref())
+        .to_scalar();
 
-    // reduce_from takes the fixed array the backend expects.
-    let hash_arr: [u8; crate::widths::HASH] = hash
-        .try_into()
-        .expect("challenge hash width matches the backend");
-
-    S::from(MaybeScalar::reduce_from(&hash_arr))
+    S::from(e)
 }
 
 /// Compute a partial signature on a message encrypted under an adaptor point.

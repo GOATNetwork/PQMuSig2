@@ -38,34 +38,21 @@ pub fn sign_solo_adaptor(
     let pubkey = seckey.base_point_mul();
     let d = seckey.negate_if(pubkey.parity());
 
-    // Width comes from the active backend, not a literal.
-    let mut state = crate::hash::TaggedHashState::new(
-        crate::hash::hasher_for_order(crate::widths::order_bits()),
-        crate::hash::tags::BIP0340_AUX,
-        crate::widths::HASH,
-    );
-    state.update(&nonce_seed.0);
-    let h = state.finalize_vec();
+    let h = crate::ciphersuite::TaggedHash::new(crate::hash::tags::BIP0340_AUX)
+        .update(&nonce_seed.0)
+        .to_bytes();
 
     let t = crate::nonces::xor_slices(&h, &d.serialize());
 
-    let mut state = crate::hash::TaggedHashState::new(
-        crate::hash::hasher_for_order(crate::widths::order_bits()),
-        crate::hash::tags::BIP0340_NONCE,
-        crate::widths::HASH,
-    );
-    state.update(&t);
-    state.update(&pubkey.serialize_xonly());
-    state.update(message.as_ref());
-    let rand = state.finalize_vec();
+    let rand = crate::ciphersuite::TaggedHash::new(crate::hash::tags::BIP0340_NONCE)
+        .update(&t)
+        .update(&pubkey.serialize_xonly())
+        .update(message.as_ref())
+        .to_scalar();
 
     // BIP340 says to fail if we get a nonce reducing to zero, but this is so
     // unlikely that the failure condition is not worth it. Default to 1 instead.
-    // reduce_from takes a fixed-size array. The width is the backend's, so
-    // convert from the Vec the hasher produced.
-    let rand_arr: [u8; crate::widths::HASH] =
-        rand.try_into().expect("hash output width matches the backend");
-    let prenonce = match MaybeScalar::reduce_from(&rand_arr) {
+    let prenonce = match rand {
         MaybeScalar::Zero => Scalar::one(),
         MaybeScalar::Valid(k) => k,
     };

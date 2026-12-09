@@ -2,9 +2,9 @@
 
 A fork of [musig2](https://github.com/conduition/musig2) 0.1.1 that runs the
 MuSig2 protocol on three curves — secp256k1 (through two backends, libsecp256k1
-and k256), P-384 and P-521 — behind one abstracted hash layer.
+and k256), P-384 and P-521 — each with its own hash ciphersuite.
 
-**Read [`ADVERSARIAL.md`](ADVERSARIAL.md) before using it.** Thirteen defects
+**Read [`ADVERSARIAL.md`](ADVERSARIAL.md) before using it.** Fourteen defects
 were found and fixed; three remain open: two assurance gaps and an
 adaptor-signature caveat. The secp256k1 path is
 byte-identical to BIP-327 and is the only part with a claim to readiness. The
@@ -42,11 +42,18 @@ curve is a type parameter. One part does not, and it is the part that matters.
 
 **Dissolves:** wire widths, point serialization, the curve order.
 
-**Does not dissolve:** the hash output width. SHA-256 produces 32 bytes. A
-384-bit order needs 48; a 521-bit order needs 66. Switching to a wider hash
-(SHA-384 for P-384, SHAKE256 for P-521) changes the challenge, the nonce
-coefficient, the key aggregation coefficients and the nonce itself — so a wider-curve MuSig2 is a *different scheme*, not the same
-scheme with a parameter changed.
+**Does not dissolve:** the hash output width. SHA-256 produces 32 bytes. A hash
+must be at least 48 bytes to reach every scalar of a 384-bit order, and at
+least 66 for a 521-bit one. Any wider hash changes the challenge, the nonce
+coefficient, the key aggregation coefficients and the nonce itself — so a
+wider-curve MuSig2 is a *different scheme*, not the same scheme with a parameter
+changed.
+
+So the fork names those schemes. Each wide curve has a ciphersuite with its own
+ID, `PQMuSig2-P384-SHA384-v0` and `PQMuSig2-P521-SHAKE256-v0`. Its hashes are
+RFC 9380 constructions, domain-separated by that ID. `docs/CIPHERSUITES.md`
+specifies them, with test vectors from an independent Python implementation.
+secp256k1 stays BIP-327, byte for byte.
 
 ## Run
 
@@ -63,6 +70,9 @@ cd ../musig2     && cargo test --features rand \
                     && cargo test --no-default-features --features k256,rand \
                     && for f in p384 p521; do \
                          cargo test --no-default-features --features $f,rand --lib --tests; done
+
+# Regenerate the P-384 and P-521 suite vectors and compare with the files
+python3 -I reference/suites.py --check
 
 # Benchmarks
 cargo bench --features rand                                       # secp256k1
@@ -153,6 +163,7 @@ identity was wrong.
 | Document | What it covers |
 |---|---|
 | `ADVERSARIAL.md` | **Every defect, fixed and open, and what each does not enable** |
+| `docs/CIPHERSUITES.md` | The hash suites for P-384 and P-521, and their test vectors |
 | `docs/PROVENANCE.md` | What changed from upstream, and why a new repo |
 | `docs/FOUR-CURVES.md` | Test and benchmark results, including party counts 3–21 |
 | `docs/PERFORMANCE.md` | The original measurements, and what they are not |
@@ -167,9 +178,9 @@ still matter.
 ## What this is not
 
 **It is not production software, and it should not be published as a library.**
-Thirteen defects were found and fixed. Three remain open, and one is
+Fourteen defects were found and fixed. Three remain open, and one is
 disqualifying on its own: none of the wide-curve paths has been tested against an
-adversary. `ADVERSARIAL.md` records all sixteen; `docs/PUBLISHING.md` explains
+adversary. `ADVERSARIAL.md` records all seventeen; `docs/PUBLISHING.md` explains
 why the answer is not yet.
 
 The secp256k1 path is byte-identical to BIP-327 and is the only part with a
@@ -177,7 +188,8 @@ claim to readiness. The P-384 and P-521 paths are measurement devices.
 
 It is also not compatible with musig2 0.1.1 on *any* curve beyond secp256k1,
 because the hash differs. That was the finding, and building the protocol
-generically confirmed it rather than changed it.
+generically confirmed it rather than changed it. `docs/CIPHERSUITES.md` specifies
+what each wide curve uses instead.
 
 An earlier revision of this section said the protocol was not implemented here.
 That stopped being true: `musig2` now signs and verifies on all four

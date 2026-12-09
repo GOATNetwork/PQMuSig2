@@ -134,6 +134,10 @@ required-features = ["rand"]
 name = "bip327_vectors"
 path = "tests/bip327_vectors.rs"
 
+[[test]]
+name = "suite_vectors"
+path = "tests/suite_vectors.rs"
+
 [lib]
 name = "musig2"
 path = "src/lib.rs"
@@ -172,13 +176,13 @@ path = "../secp"
 version = "0.13"
 optional = true
 default-features = false
-features = ["arithmetic", "ecdsa"]
+features = ["arithmetic", "ecdsa", "hash2curve"]
 
 [dependencies.p384]
 version = "0.13"
 optional = true
 default-features = false
-features = ["arithmetic"]
+features = ["arithmetic", "hash2curve"]
 
 [dependencies.secp256k1]
 version = "0.29"

@@ -137,7 +137,8 @@ same attention secp256k1 has had for fifteen years.
 | Point compression | yes | yes | available, not default |
 | Serialized point | 33 B | 49 B | 133 B (67 compressed) |
 | Signature | 64 B | 96 B | 132 B |
-| Hash | SHA-256 | SHAKE256@48 | SHAKE256@66 |
+| Ciphersuite | `BIP327` | `PQMuSig2-P384-SHA384-v0` | `PQMuSig2-P521-SHAKE256-v0` |
+| Hash | tagged SHA-256 | RFC 9380 xmd, SHA-384 | RFC 9380 xof, SHAKE256 |
 
 ### The unaligned order
 
