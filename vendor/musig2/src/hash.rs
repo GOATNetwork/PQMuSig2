@@ -23,18 +23,20 @@
 //!
 //! # The trait
 //!
-//! [`Hasher`] abstracts "produce a tagged digest of a given width." Two
+//! [`Hasher`] abstracts "produce a tagged digest of a given width." Four
 //! implementations ship:
 //!
 //!   * [`Sha256Hasher`] -- the original behaviour, 32-byte output. Kept so the
 //!     secp256k1 path stays byte-compatible with BIP-327.
+//!   * [`Sha384Hasher`] -- 48-byte output, the exact fit for P-384.
+//!   * [`Sha512Hasher`] -- 64-byte output, for orders up to 512 bits.
 //!   * [`Shake256Hasher`] -- variable-width output, required for a curve whose
-//!     order exceeds 256 bits.
+//!     order exceeds 512 bits, such as P-521.
 //!
 //! # Why this is not a drop-in change
 //!
-//! The two constructions do not agree, and there is a test asserting that
-//! (`tests disagree` below). They share the BIP-340 tag prefix but differ in
+//! The constructions do not agree, and there is a test asserting that
+//! (`the_two_constructions_disagree` below). They share the BIP-340 tag prefix but differ in
 //! the body hash, so switching curves changes the challenge, the nonce
 //! coefficient, the key aggregation coefficients and the nonce itself.
 //!
@@ -81,7 +83,7 @@ pub trait Hasher {
     /// This is the check that would have caught the PuTTY bug at the type
     /// level rather than in a CVE.
     fn sufficient_for(&self, order_bits: usize, out_len: usize) -> bool {
-        out_len * 8 >= order_bits
+        out_len * 8 >= order_bits && self.fixed_width().map_or(true, |w| out_len <= w)
     }
 }
 
@@ -118,7 +120,7 @@ impl Hasher for Sha256Hasher {
 
 /// SHAKE256 with a variable-width output.
 ///
-/// Required for any curve whose order exceeds 256 bits. The tag prefix follows
+/// Required for any curve whose order exceeds 512 bits. The tag prefix follows
 /// BIP-340's convention (`sha256(tag) || sha256(tag)`) so the domain
 /// separation stays recognisable, but the body is squeezed to the requested
 /// width.
@@ -332,13 +334,16 @@ mod tests {
         assert!(Shake256Hasher.sufficient_for(256, 32));
         assert!(Shake256Hasher.sufficient_for(384, 48));
         assert!(Shake256Hasher.sufficient_for(521, 66));
+        assert!(!Sha256Hasher.sufficient_for(521, 66));
+        assert!(!Sha512Hasher.sufficient_for(521, 66));
+        assert!(!Sha384Hasher.sufficient_for(384, 64));
     }
 
     #[test]
     fn hasher_selection_follows_the_order() {
         // 256 bits fits in SHA-256.
         assert!(hasher_for_order(256).sufficient_for(256, 32));
-        // 384 does not, so the selection must move to SHAKE256.
+        // 384 does not, so the selection must move to SHA-384.
         let h = hasher_for_order(384);
         assert!(h.sufficient_for(384, 48));
         assert!(!h.sufficient_for(384, 32));
@@ -565,7 +570,7 @@ mod curve_tests {
     ///
     /// This is the property the whole abstraction exists to guarantee. On
     /// secp256k1 SHA-256 suffices; on P-384 it does not, and the selection must
-    /// move to SHAKE256 at 48 bytes.
+    /// move to SHA-384 at 48 bytes.
     #[test]
     fn selected_hasher_covers_the_backend_order() {
         for order_bits in [256usize, 384] {
@@ -642,10 +647,9 @@ mod curve_tests {
 
     #[test]
     fn p521_would_need_66_bytes() {
-        // P-521 is not a backend here, but the width rule must still hold for
-        // it. 521 bits is not a multiple of 8, so the width rounds up and
+        // 521 bits is not a multiple of 8, so the width rounds up and
         // overshoots the order -- a separate problem, documented in
-        // See ADVERSARIAL.md.
+        // ADVERSARIAL.md.
         let w = Shake256Hasher::width_for_order(521);
         assert_eq!(w, 66);
         assert!(w * 8 >= 521);
