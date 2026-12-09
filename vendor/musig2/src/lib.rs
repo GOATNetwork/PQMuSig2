@@ -43,8 +43,9 @@ pub mod widths {
     ))]
     pub const SCALAR: usize = 32;
 
-    /// Byte width of a MuSig2 secret nonce: two scalars.
-    pub const SEC_NONCE: usize = 2 * SCALAR;
+    /// Byte width of a MuSig2 secret nonce: two scalars and the signer's
+    /// compressed public key, as BIP-327 encodes it.
+    pub const SEC_NONCE: usize = 2 * SCALAR + (1 + SCALAR);
 
     /// Byte width of a MuSig2 public nonce: two compressed points.
     ///

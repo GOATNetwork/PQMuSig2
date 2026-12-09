@@ -49,8 +49,9 @@ fn bench_session(c: &mut Criterion) {
     c.bench_function("nonce_roundtrip", |b| {
         b.iter(|| {
             // SecNonce::build -> PubNonce -> AggNonce::sum.
-            let secnonces: Vec<SecNonce> = (0..signers)
-                .map(|_| SecNonce::build(&mut rand::rngs::OsRng).build())
+            let secnonces: Vec<SecNonce> = seckeys
+                .iter()
+                .map(|sk| SecNonce::build_with_seckey(&mut rand::rngs::OsRng, *sk).build())
                 .collect();
             let pubnonces: Vec<PubNonce> =
                 secnonces.iter().map(|sn| sn.public_nonce()).collect();
@@ -61,8 +62,9 @@ fn bench_session(c: &mut Criterion) {
 
     c.bench_function("partial_sign_and_verify", |b| {
         b.iter(|| {
-            let secnonces: Vec<SecNonce> = (0..signers)
-                .map(|_| SecNonce::build(&mut rand::rngs::OsRng).build())
+            let secnonces: Vec<SecNonce> = seckeys
+                .iter()
+                .map(|sk| SecNonce::build_with_seckey(&mut rand::rngs::OsRng, *sk).build())
                 .collect();
             let pubnonces: Vec<PubNonce> =
                 secnonces.iter().map(|sn| sn.public_nonce()).collect();
@@ -94,8 +96,9 @@ fn bench_session(c: &mut Criterion) {
 
     c.bench_function("aggregate_and_verify", |b| {
         b.iter(|| {
-            let secnonces: Vec<SecNonce> = (0..signers)
-                .map(|_| SecNonce::build(&mut rand::rngs::OsRng).build())
+            let secnonces: Vec<SecNonce> = seckeys
+                .iter()
+                .map(|sk| SecNonce::build_with_seckey(&mut rand::rngs::OsRng, *sk).build())
                 .collect();
             let pubnonces: Vec<PubNonce> =
                 secnonces.iter().map(|sn| sn.public_nonce()).collect();

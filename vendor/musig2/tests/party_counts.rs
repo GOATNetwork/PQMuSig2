@@ -41,8 +41,9 @@ fn run_session(signers: usize, message: &[u8]) -> Result<(), String> {
         KeyAggContext::new(pubkeys.clone()).map_err(|e| format!("key aggregation: {e}"))?;
 
     // Round 1: every signer builds a nonce and publishes its public half.
-    let secnonces: Vec<SecNonce> = (0..signers)
-        .map(|_| SecNonce::build(&mut rand::rngs::OsRng).build())
+    let secnonces: Vec<SecNonce> = seckeys
+        .iter()
+        .map(|sk| SecNonce::build_with_seckey(&mut rand::rngs::OsRng, *sk).build())
         .collect();
     let pubnonces: Vec<PubNonce> =
         secnonces.iter().map(|sn| sn.public_nonce()).collect();
@@ -181,8 +182,9 @@ fn every_signer_verifies_their_own_partial() {
         let pubkeys: Vec<Point> = seckeys.iter().map(|sk| sk.base_point_mul()).collect();
         let keyagg = KeyAggContext::new(pubkeys.clone()).expect("agg");
 
-        let secnonces: Vec<SecNonce> = (0..n)
-            .map(|_| SecNonce::build(&mut rand::rngs::OsRng).build())
+        let secnonces: Vec<SecNonce> = seckeys
+            .iter()
+            .map(|sk| SecNonce::build_with_seckey(&mut rand::rngs::OsRng, *sk).build())
             .collect();
         let pubnonces: Vec<PubNonce> =
             secnonces.iter().map(|sn| sn.public_nonce()).collect();

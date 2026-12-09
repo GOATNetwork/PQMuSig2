@@ -28,8 +28,9 @@ fn run_session(signers: usize, message: &[u8]) -> Result<(), String> {
     let keyagg_ctx =
         KeyAggContext::new(pubkeys.clone()).map_err(|e| format!("key aggregation: {e}"))?;
 
-    let secnonces: Vec<SecNonce> = (0..signers)
-        .map(|_| SecNonce::build(&mut rand::rngs::OsRng).build())
+    let secnonces: Vec<SecNonce> = seckeys
+        .iter()
+        .map(|sk| SecNonce::build_with_seckey(&mut rand::rngs::OsRng, *sk).build())
         .collect();
     let pubnonces: Vec<PubNonce> =
         secnonces.iter().map(|sn| sn.public_nonce()).collect();
@@ -92,14 +93,14 @@ fn musig2_five_of_five_on_secp256k1() {
 fn widths_are_secp256k1() {
     // The defaults must be unchanged from the original crate.
     assert_eq!(musig2::widths::SCALAR, 32);
-    assert_eq!(musig2::widths::SEC_NONCE, 64);
+    assert_eq!(musig2::widths::SEC_NONCE, 97);
     assert_eq!(musig2::widths::PUB_NONCE, 66);
     assert_eq!(musig2::widths::PARTIAL_SIG, 32);
     assert_eq!(musig2::widths::SIGNATURE, 64);
     assert_eq!(musig2::widths::order_bits(), 256);
 
     // And the public constants must match the original crate's literals.
-    assert_eq!(musig2::SEC_NONCE_SIZE, 64);
+    assert_eq!(musig2::SEC_NONCE_SIZE, 97);
     assert_eq!(musig2::PUB_NONCE_SIZE, 66);
     assert_eq!(musig2::PARTIAL_SIGNATURE_SIZE, 32);
     assert_eq!(musig2::SCHNORR_SIGNATURE_SIZE, 64);

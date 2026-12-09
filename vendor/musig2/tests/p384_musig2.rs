@@ -34,8 +34,9 @@ fn run_session(signers: usize, message: &[u8]) -> Result<(), String> {
         KeyAggContext::new(pubkeys.clone()).map_err(|e| format!("key aggregation: {e}"))?;
 
     // Round 1: each signer generates two nonces and publishes the public one.
-    let secnonces: Vec<SecNonce> = (0..signers)
-        .map(|_| SecNonce::build(&mut rand::rngs::OsRng).build())
+    let secnonces: Vec<SecNonce> = seckeys
+        .iter()
+        .map(|sk| SecNonce::build_with_seckey(&mut rand::rngs::OsRng, *sk).build())
         .collect();
     let pubnonces: Vec<PubNonce> =
         secnonces.iter().map(|sn| sn.public_nonce()).collect();

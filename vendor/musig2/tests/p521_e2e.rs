@@ -61,7 +61,7 @@ fn wrong_key_is_rejected_on_p521() {
 #[test]
 fn widths_are_p521() {
     assert_eq!(musig2::widths::SCALAR, 66);
-    assert_eq!(musig2::widths::SEC_NONCE, 132);
+    assert_eq!(musig2::widths::SEC_NONCE, 199);
     assert_eq!(musig2::widths::PARTIAL_SIG, 66);
     assert_eq!(musig2::widths::SIGNATURE, 132);
     assert_eq!(musig2::widths::HASH, 66);

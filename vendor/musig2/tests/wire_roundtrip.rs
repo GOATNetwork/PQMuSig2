@@ -18,7 +18,7 @@ use musig2::{BinaryEncoding, PubNonce, SecNonce};
 /// A public nonce must survive encode then decode, on any backend.
 #[test]
 fn pubnonce_round_trips() {
-    let secnonce = SecNonce::build(&mut rand::rngs::OsRng).build();
+    let secnonce = SecNonce::build_with_pubkey(&mut rand::rngs::OsRng, Point::generator()).build();
     let pubnonce = secnonce.public_nonce();
 
     let bytes = pubnonce.to_bytes();
@@ -39,7 +39,7 @@ fn pubnonce_round_trips() {
 /// A secret nonce must survive encode then decode.
 #[test]
 fn secnonce_round_trips() {
-    let secnonce = SecNonce::build(&mut rand::rngs::OsRng).build();
+    let secnonce = SecNonce::build_with_pubkey(&mut rand::rngs::OsRng, Point::generator()).build();
 
     let bytes = secnonce.to_bytes();
     assert_eq!(bytes.len(), musig2::SEC_NONCE_SIZE);

@@ -58,7 +58,7 @@ fn wrong_key_is_rejected_on_p384() {
 #[test]
 fn widths_are_p384() {
     assert_eq!(musig2::widths::SCALAR, 48);
-    assert_eq!(musig2::widths::SEC_NONCE, 96);
+    assert_eq!(musig2::widths::SEC_NONCE, 145);
     assert_eq!(musig2::widths::PUB_NONCE, 98);
     assert_eq!(musig2::widths::PARTIAL_SIG, 48);
     assert_eq!(musig2::widths::SIGNATURE, 96);
