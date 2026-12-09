@@ -330,13 +330,13 @@ impl MaybeScalar {
     }
 
     /// Parses a non-zero scalar in the range `[0, n)` from a given byte slice,
-    /// which must be exactly 32-byte long and must represent the scalar in
-    /// big-endian format.
+    /// which must be exactly [`SCALAR_BYTES`] long and must represent the scalar
+    /// in big-endian format.
     pub fn from_slice(bytes: &[u8]) -> Result<Self, InvalidScalarBytes> {
         Scalar::try_from(bytes)
             .map(MaybeScalar::Valid)
             .or_else(|e| {
-                if bool::from(bytes.ct_eq(&[0; 32])) {
+                if bool::from(bytes.ct_eq(&[0; SCALAR_BYTES])) {
                     Ok(MaybeScalar::Zero)
                 } else {
                     Err(e)
@@ -785,8 +785,10 @@ mod conversions {
     }
 }
 
-pub(crate) const SCALAR_ZERO_STR: &str =
-    "0000000000000000000000000000000000000000000000000000000000000000";
+pub(crate) const SCALAR_ZERO_STR: &str = match std::str::from_utf8(&[b'0'; 2 * SCALAR_BYTES]) {
+    Ok(zeros) => zeros,
+    Err(_) => unreachable!(),
+};
 
 mod encodings {
     use super::*;
@@ -798,7 +800,7 @@ mod encodings {
         ///
         /// This method may expose private data if the scalar represents a secret key.
         fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-            let mut buffer = [0; 64];
+            let mut buffer = [0; 2 * SCALAR_BYTES];
             let encoded = base16ct::lower::encode_str(&self.serialize(), &mut buffer).unwrap();
             f.write_str(encoded)
         }
@@ -811,7 +813,7 @@ mod encodings {
         ///
         /// This method may expose private data if the scalar represents a secret key.
         fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-            let mut buffer = [0; 64];
+            let mut buffer = [0; 2 * SCALAR_BYTES];
             let encoded = base16ct::upper::encode_str(&self.serialize(), &mut buffer).unwrap();
             f.write_str(encoded)
         }
@@ -848,7 +850,7 @@ mod encodings {
     impl std::str::FromStr for Scalar {
         type Err = InvalidScalarString;
 
-        /// Parses a `Scalar` from a 32-byte hex string representation.
+        /// Parses a `Scalar` from the hex encoding of [`SCALAR_BYTES`] bytes.
         fn from_str(s: &str) -> Result<Self, Self::Err> {
             let inner = s.parse().map_err(|_| InvalidScalarString)?;
             Ok(Scalar { inner })
@@ -858,10 +860,10 @@ mod encodings {
     impl std::str::FromStr for MaybeScalar {
         type Err = InvalidScalarString;
 
-        /// Parses a scalar from a 32-byte hex string representation.
+        /// Parses a scalar from the hex encoding of [`SCALAR_BYTES`] bytes.
         ///
-        /// If the string is a hex-encoded 32 byte array of zeros, this
-        /// will return [`MaybeScalar::Zero`].
+        /// If the string is the hex encoding of [`SCALAR_BYTES`] zero bytes,
+        /// this will return [`MaybeScalar::Zero`].
         fn from_str(s: &str) -> Result<Self, Self::Err> {
             // Make sure this comparison is executed in constant time to avoid
             // leaking information about secret scalars during deserialization.
@@ -876,13 +878,13 @@ mod encodings {
 
     impl TryFrom<&[u8]> for Scalar {
         type Error = InvalidScalarBytes;
-        /// Attempts to parse a 32-byte slice as a scalar in the range `[1, n)`
-        /// in constant time, where `n` is the curve order.
+        /// Attempts to parse a [`SCALAR_BYTES`]-long slice as a scalar in the
+        /// range `[1, n)` in constant time, where `n` is the curve order.
         ///
         /// Returns [`InvalidScalarBytes`] if the integer represented by the bytes
         /// is greater than or equal to the curve order, or if the bytes are all zero.
         ///
-        /// Fails if `bytes.len() != 32`.
+        /// Fails if `bytes.len() != SCALAR_BYTES`.
         fn try_from(bytes: &[u8]) -> Result<Self, Self::Error> {
             Self::from_slice(bytes)
         }
@@ -891,68 +893,83 @@ mod encodings {
     impl TryFrom<&[u8]> for MaybeScalar {
         type Error = InvalidScalarBytes;
 
-        /// Attempts to parse a 32-byte slice as a scalar in the range `[0, n)`
-        /// in constant time, where `n` is the curve order. Timing information
-        /// may be leaked if `bytes` is all zeros or not the right length.
+        /// Attempts to parse a [`SCALAR_BYTES`]-long slice as a scalar in the
+        /// range `[0, n)` in constant time, where `n` is the curve order. Timing
+        /// information may be leaked if `bytes` is all zeros or not the right length.
         ///
         /// Returns [`InvalidScalarBytes`] if the integer represented by the bytes
-        /// is greater than or equal to the curve order, or if `bytes.len() != 32`.
+        /// is greater than or equal to the curve order, or if
+        /// `bytes.len() != SCALAR_BYTES`.
         fn try_from(bytes: &[u8]) -> Result<Self, Self::Error> {
             Self::from_slice(bytes)
         }
     }
 
-    impl TryFrom<&[u8; 32]> for MaybeScalar {
+    impl TryFrom<&[u8; SCALAR_BYTES]> for MaybeScalar {
         type Error = InvalidScalarBytes;
 
-        /// Attempts to parse a 32-byte array as a scalar in the range `[0, n)`
+        /// Attempts to parse a [`SCALAR_BYTES`]-long array as a scalar in the range `[0, n)`
         /// in constant time, where `n` is the curve order. Timing information
         /// may be leaked if `bytes` is the zero array, but then that's not a
         /// very secret value, is it?
         ///
         /// Returns [`InvalidScalarBytes`] if the integer represented by the bytes
         /// is greater than or equal to the curve order.
-        fn try_from(bytes: &[u8; 32]) -> Result<Self, Self::Error> {
+        fn try_from(bytes: &[u8; SCALAR_BYTES]) -> Result<Self, Self::Error> {
             Self::from_slice(bytes as &[u8])
         }
     }
 
-    impl TryFrom<&[u8; 32]> for Scalar {
+    impl TryFrom<&[u8; SCALAR_BYTES]> for Scalar {
         type Error = InvalidScalarBytes;
 
-        /// Attempts to parse a 32-byte array as a scalar in the range `[1, n)`
+        /// Attempts to parse a [`SCALAR_BYTES`]-long array as a scalar in the range `[1, n)`
         /// in constant time, where `n` is the curve order.
         ///
         /// Returns [`InvalidScalarBytes`] if the integer represented by the bytes
         /// is greater than or equal to the curve order, or if the bytes are all zero.
-        fn try_from(bytes: &[u8; 32]) -> Result<Self, Self::Error> {
+        fn try_from(bytes: &[u8; SCALAR_BYTES]) -> Result<Self, Self::Error> {
             Self::from_slice(bytes as &[u8])
         }
     }
 
-    impl TryFrom<[u8; 32]> for MaybeScalar {
+    impl TryFrom<[u8; SCALAR_BYTES]> for MaybeScalar {
         type Error = InvalidScalarBytes;
 
-        /// Attempts to parse a 32-byte array as a scalar in the range `[0, n)`
+        /// Attempts to parse a [`SCALAR_BYTES`]-long array as a scalar in the range `[0, n)`
         /// in constant time, where `n` is the curve order.
         ///
         /// Returns [`InvalidScalarBytes`] if the integer represented by the bytes
         /// is greater than or equal to the curve order.
-        fn try_from(bytes: [u8; 32]) -> Result<Self, Self::Error> {
+        fn try_from(bytes: [u8; SCALAR_BYTES]) -> Result<Self, Self::Error> {
             Self::from_slice(&bytes)
         }
     }
 
-    impl TryFrom<[u8; 32]> for Scalar {
+    impl TryFrom<[u8; SCALAR_BYTES]> for Scalar {
         type Error = InvalidScalarBytes;
 
-        /// Attempts to parse a 32-byte array as a scalar in the range `[1, n)`
+        /// Attempts to parse a [`SCALAR_BYTES`]-long array as a scalar in the range `[1, n)`
         /// in constant time, where `n` is the curve order.
         ///
         /// Returns [`InvalidScalarBytes`] if the integer represented by the bytes
         /// is greater than or equal to the curve order, or if the bytes are all zero.
-        fn try_from(bytes: [u8; 32]) -> Result<Self, Self::Error> {
+        fn try_from(bytes: [u8; SCALAR_BYTES]) -> Result<Self, Self::Error> {
             Self::from_slice(&bytes)
+        }
+    }
+
+    impl From<Scalar> for [u8; SCALAR_BYTES] {
+        /// Serializes the scalar to a big-endian byte array representation.
+        fn from(scalar: Scalar) -> Self {
+            scalar.serialize()
+        }
+    }
+
+    impl From<MaybeScalar> for [u8; SCALAR_BYTES] {
+        /// Serializes the scalar to a big-endian byte array representation.
+        fn from(maybe_scalar: MaybeScalar) -> Self {
+            maybe_scalar.serialize()
         }
     }
 

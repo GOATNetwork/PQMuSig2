@@ -39,7 +39,8 @@ repository with the source named, which is what this is.
 | Backends | `p384` and `p521` features added alongside `secp256k1` and `k256` |
 | Layout | per-curve code moved into `src/backend/`, one module per curve (`secp256k1`, which serves both secp256k1 backends, `p384`, `p521`); upstream's secp256k1 constants, serialization and reduction now live in `backend/secp256k1.rs` |
 | `CurveBackend` | type alias selecting the active curve, replacing direct `k256` references |
-| Widths | `SCALAR_BYTES` derived per backend rather than fixed at 32 |
+| Widths | `SCALAR_BYTES`, `COMPRESSED_POINT_BYTES` and `UNCOMPRESSED_POINT_BYTES` derived per backend rather than fixed at 32, 33 and 65; hex, `Debug`, serde, array conversions and zero and infinity detection use them |
+| `k256::EncodedPoint` from `MaybePoint` | encodes the point, or infinity as the SEC1 identity. Upstream secp 0.7.0 cuts off the tag byte and panics |
 | `scalar_from_be` | per-backend construction; P-521 reduces rather than range-checks |
 | `Point::serialize` | per-backend widths; P-521 compressed at 67 bytes |
 | `Point::serialize_xonly` | per-backend widths |
@@ -100,7 +101,7 @@ confirmed it rather than changed it.
 
 ## Known defects
 
-See `ADVERSARIAL.md`. Fourteen defects were found and fixed; three remain
+See `ADVERSARIAL.md`. Fifteen defects were found and fixed; three remain
 open. The fixed defects changed output on P-384 and P-521, so signatures
 produced by earlier builds of those backends are incompatible.
 

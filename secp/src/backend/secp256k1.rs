@@ -20,6 +20,12 @@ pub(crate) fn scalar_from_be(bytes: &[u8]) -> Option<Scalar> {
 
 pub const SCALAR_BYTES: usize = 32;
 
+/// Width of a compressed SEC1 point: a tag byte and the X coordinate.
+pub const COMPRESSED_POINT_BYTES: usize = 33;
+
+/// Width of an uncompressed SEC1 point: a tag byte and both coordinates.
+pub const UNCOMPRESSED_POINT_BYTES: usize = 65;
+
 /// This is a big-endian representation of the secp256k1 curve order `n`.
 pub(crate) const CURVE_ORDER_BYTES: [u8; 32] = [
     0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFE,
@@ -208,20 +214,6 @@ impl From<u128> for MaybeScalar {
     }
 }
 
-impl From<Scalar> for [u8; 32] {
-    /// Serializes the scalar to a big-endian byte array representation.
-    fn from(scalar: Scalar) -> Self {
-        scalar.serialize()
-    }
-}
-
-impl From<MaybeScalar> for [u8; 32] {
-    /// Serializes the scalar to a big-endian byte array representation.
-    fn from(maybe_scalar: MaybeScalar) -> Self {
-        maybe_scalar.serialize()
-    }
-}
-
 /// secp256k1 generator, uncompressed SEC1 encoding.
 pub(crate) const GENERATOR_POINT_BYTES: [u8; 65] = [
     0x04, // The DER encoding tag
@@ -307,21 +299,5 @@ impl MaybePoint {
             Self::Valid(point) => point.serialize_xonly(),
             Self::Infinity => [0; 32],
         }
-    }
-}
-
-impl From<Point> for [u8; 33] {
-    /// Serializes the point to DER-compressed format.
-    fn from(point: Point) -> Self {
-        point.serialize()
-    }
-}
-
-impl From<MaybePoint> for [u8; 33] {
-    /// Serializes the point to DER-compressed format.
-    ///
-    /// Returns 33 zero bytes if `maybe_point == MaybePoint::Infinity`.
-    fn from(maybe_point: MaybePoint) -> Self {
-        maybe_point.serialize()
     }
 }

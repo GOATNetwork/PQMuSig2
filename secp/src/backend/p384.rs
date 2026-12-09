@@ -40,6 +40,12 @@ pub(crate) fn scalar_from_be(bytes: &[u8]) -> Option<Scalar> {
 /// secp256k1 and wrong for any wider curve. P-384 needs 48; P-521 needs 66.
 pub const SCALAR_BYTES: usize = 48;
 
+/// Width of a compressed SEC1 point: a tag byte and the X coordinate.
+pub const COMPRESSED_POINT_BYTES: usize = 49;
+
+/// Width of an uncompressed SEC1 point: a tag byte and both coordinates.
+pub const UNCOMPRESSED_POINT_BYTES: usize = 97;
+
 /// P-384 curve order `n`, big-endian.
 ///
 /// Fork addition. Taken from FIPS 186-4 / SEC2. The order has no short
@@ -271,15 +277,5 @@ impl MaybePoint {
             Self::Valid(point) => point.serialize_xonly(),
             Self::Infinity => [0; 48],
         }
-    }
-}
-
-/// Fork addition: a 97-byte uncompressed encoding, which is what a P-384
-/// point serialises to. The original implements only 33 and 65.
-impl TryFrom<&[u8; 97]> for Point {
-    type Error = InvalidPointBytes;
-
-    fn try_from(bytes: &[u8; 97]) -> Result<Self, Self::Error> {
-        Self::try_from(bytes as &[u8])
     }
 }

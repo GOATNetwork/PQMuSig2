@@ -451,3 +451,44 @@ mod k256_conversions {
         }
     }
 }
+
+#[cfg(test)]
+mod width_tests {
+    use super::*;
+
+    #[test]
+    fn signatures_format_and_parse_on_every_backend() {
+        let R = Scalar::try_from(0x4444_u128).unwrap().base_point_mul();
+        let s = MaybeScalar::from(0x5555_u128);
+
+        let lifted = LiftedSignature::new(R, s);
+        assert!(format!("{:?}", lifted).contains(&format!("{:x}", lifted.R)));
+        assert_eq!(lifted.to_string().len(), 2 * SCHNORR_SIGNATURE_SIZE);
+        assert_eq!(
+            lifted.to_string().parse::<LiftedSignature>().unwrap(),
+            lifted
+        );
+
+        let compact = lifted.compact();
+        assert_eq!(
+            compact.to_string().parse::<CompactSignature>().unwrap(),
+            compact
+        );
+
+        for adaptor in [
+            AdaptorSignature::new(R, s),
+            AdaptorSignature::new(MaybePoint::Infinity, s),
+        ] {
+            assert!(format!("{:?}", adaptor).contains(&format!("{:?}", adaptor.R)));
+            assert_eq!(adaptor.to_string().len(), 2 * ADAPTOR_SIGNATURE_SIZE);
+            assert_eq!(
+                AdaptorSignature::from_bytes(&adaptor.to_bytes()).unwrap(),
+                adaptor
+            );
+            assert_eq!(
+                adaptor.to_string().parse::<AdaptorSignature>().unwrap(),
+                adaptor
+            );
+        }
+    }
+}
