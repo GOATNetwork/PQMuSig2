@@ -112,6 +112,7 @@ pub mod adaptor {
 }
 
 pub mod ciphersuite;
+#[cfg(not(any(feature = "p384", feature = "p521")))]
 pub mod deterministic;
 pub mod hash;
 pub mod errors;

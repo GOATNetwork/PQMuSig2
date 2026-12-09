@@ -34,8 +34,9 @@ nonce range is.
 | 14 | zero tweaks refused | conformance | no | **fixed** |
 | 15 | empty key set panicked | correctness | panic on a caller's input | **fixed** |
 | 16 | adaptor point not bound into the nonce coefficient | protocol | forgery, if the adaptor point is chosen late | open |
+| 17 | RFC 6979 signing panicked on wide curves | correctness | no | **fixed** |
 
-None of 1–6, 9, 10 or 12–15 is a key-recovery or nonce-leak defect. That is a
+None of 1–6, 9, 10, 12–15 or 17 is a key-recovery or nonce-leak defect. That is a
 claim, not a hope, and each entry below states the reasoning. Defects 11 and 16
 are forgery-class under the conditions their entries state.
 
@@ -51,6 +52,9 @@ Defects 11 to 16 were found the same day by checking the fork against every
 published MuSig2 bug and the official BIP-327 test vectors. Upstream had fixed
 11 to 14 after the 0.1.1 release this fork is based on; 15 and 16 are present
 upstream too.
+
+Defect 17 was found the same day, while moving the hash call sites onto the
+ciphersuites.
 
 ---
 
@@ -487,6 +491,36 @@ nonces.
 
 ---
 
+## 17. RFC 6979 signing panicked on the wide curves
+
+**Location** `musig2/src/deterministic.rs`, `derive_nonce_rfc6979`
+
+The `deterministic` module derives a single-signer nonce with RFC 6979 over
+HMAC-SHA-256, in fixed 32-byte buffers, and copies the secret key into a
+32-byte slot. On P-384 and P-521 the key is 48 or 66 bytes, so
+`deterministic::sign_solo` and `deterministic::adaptor::sign_solo` panicked on
+every call:
+
+```
+copy_from_slice: source slice length (48) does not match destination slice length (32)
+```
+
+The module's own tests were gated off the wide curves, so nothing ran it there.
+Confirmed on both curves with a probe test.
+
+**What it enables.** A panic, on every call, whatever the input. No signature
+was ever produced, so no nonce was narrowed. Widening the copy alone would not
+have been a fix: a 32-byte HMAC-SHA-256 output reduced mod a 384- or 521-bit
+order is the PuTTY condition.
+
+**Status** fixed by gating. The module exists only on the secp256k1 curve,
+`not(any(feature = "p384", feature = "p521"))`, as the taproot tweak does. A
+port to a wide curve fails to compile rather than panicking at run time. A
+wide-curve RFC 6979 would need the curve's own hash and a `qlen`-wide
+`bits2octets`, and is not attempted.
+
+---
+
 ## Test vectors
 
 `musig2/src/test_vectors/` holds the official BIP-327 vectors, from
@@ -571,6 +605,8 @@ appended before it can be read.
 
 The ciphersuites change every hash output on P-384 and P-521 again: keys,
 nonces and signatures from earlier builds of those backends do not verify.
+Defect 17 removes `deterministic` from those builds; it never produced a
+signature there.
 
 secp256k1 is unchanged throughout, which is the property that matters most: the
 BIP-327 compatibility test still passes, and

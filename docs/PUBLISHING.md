@@ -4,7 +4,7 @@ What it would take to publish, and why the current answer is *not yet*.
 
 ## The short answer
 
-Do not publish a version. Thirteen of the defects recorded in `ADVERSARIAL.md`
+Do not publish a version. Fourteen of the defects recorded in `ADVERSARIAL.md`
 are fixed. Three are not, two assurance gaps and an adaptor-signature caveat,
 and one of them is disqualifying on its own: **the fork has never been tested against an
 adversary.**
@@ -93,7 +93,7 @@ The minimum honest package:
 
 In order, because each step depends on the previous:
 
-1. ~~Fix defects 1–6 and 9–15.~~ **Done.**
+1. ~~Fix defects 1–6, 9–15 and 17.~~ **Done.**
 2. ~~Decide the P-384 hash.~~ **Done** — SHA-384, the approved pairing. The
    wide-curve hashes are now named ciphersuites (`docs/CIPHERSUITES.md`).
 3. ~~Pick a license.~~ **Done** — Unlicense, matching upstream.

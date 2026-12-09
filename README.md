@@ -4,7 +4,7 @@ A fork of [musig2](https://github.com/conduition/musig2) 0.1.1 that runs the
 MuSig2 protocol on three curves — secp256k1 (through two backends, libsecp256k1
 and k256), P-384 and P-521 — each with its own hash ciphersuite.
 
-**Read [`ADVERSARIAL.md`](ADVERSARIAL.md) before using it.** Thirteen defects
+**Read [`ADVERSARIAL.md`](ADVERSARIAL.md) before using it.** Fourteen defects
 were found and fixed; three remain open: two assurance gaps and an
 adaptor-signature caveat. The secp256k1 path is
 byte-identical to BIP-327 and is the only part with a claim to readiness. The
@@ -178,9 +178,9 @@ still matter.
 ## What this is not
 
 **It is not production software, and it should not be published as a library.**
-Thirteen defects were found and fixed. Three remain open, and one is
+Fourteen defects were found and fixed. Three remain open, and one is
 disqualifying on its own: none of the wide-curve paths has been tested against an
-adversary. `ADVERSARIAL.md` records all sixteen; `docs/PUBLISHING.md` explains
+adversary. `ADVERSARIAL.md` records all seventeen; `docs/PUBLISHING.md` explains
 why the answer is not yet.
 
 The secp256k1 path is byte-identical to BIP-327 and is the only part with a

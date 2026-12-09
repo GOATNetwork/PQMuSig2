@@ -69,6 +69,7 @@ trade, recorded in `ADVERSARIAL.md`.
 | Nonce generation | absent inputs encoded as BIP-327 specifies. From upstream 0.1.2 |
 | Tweaks | accept zero. From upstream 0.4.1 |
 | `KeyAggContext::new` | an empty key set is an error, not a panic |
+| `deterministic` | gated to the secp256k1 curve; it panicked on P-384 and P-521 |
 
 The public API is musig2 0.1.1's except for the BIP-327 changes ported from
 later upstream releases. `SecNonce::new`, `SecNonce::random` and the
@@ -99,7 +100,7 @@ confirmed it rather than changed it.
 
 ## Known defects
 
-See `ADVERSARIAL.md`. Thirteen defects were found and fixed; three remain
+See `ADVERSARIAL.md`. Fourteen defects were found and fixed; three remain
 open. The fixed defects changed output on P-384 and P-521, so signatures
 produced by earlier builds of those backends are incompatible.
 
