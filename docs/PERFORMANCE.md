@@ -1,37 +1,46 @@
 # Performance across curves
 
-Measurements from `musig2/benches/curves.rs`, run with criterion on this
-machine. Reproduce with:
+Measurements from `musig2/benches/curves.rs`, run with criterion on main after
+the ciphersuites (9798e82): one pinned core of a shared Xeon Platinum 8375C,
+rustc 1.100, 2026-12-09. Reproduce with:
 
 ```bash
 cd musig2
-cargo bench --features rand                                    # secp256k1
-cargo bench --no-default-features --features p384,rand --bench curves
+cargo bench --features rand --bench curves                     # libsecp256k1
+for f in k256 p384 p521; do
+  cargo bench --no-default-features --features $f,rand --bench curves
+done
 ```
+
+`docs/FOUR-CURVES.md` has the full 2-of-2 session stages from
+`benches/protocol.rs`.
 
 ## Results
 
-| Operation | secp256k1 | P-384 | Ratio |
-|---|---:|---:|---:|
-| `sign_solo` | 173.73 µs | 2.5626 ms | **14.8×** |
-| `verify_single` | 260.25 µs | 3.4539 ms | **13.3×** |
-| `key_agg_4` | 452.47 µs | 3.9352 ms | **8.7×** |
-| `hash_sha256_32` | 300.03 ns | 280.63 ns | 0.94× |
-| `hash_shake256_48` | 2.0576 µs | 1.1354 µs | 0.55× |
-| `hash_boxed_dispatch` | 299.77 ns | 1.1925 µs | 3.98× |
+| Operation | libsecp256k1 | k256 | P-384 | P-521 | P-384 ÷ k256 | P-521 ÷ k256 |
+|---|---:|---:|---:|---:|---:|---:|
+| `sign_solo` | 164.90 µs | 153.24 µs | 1.7326 ms | 1.9683 ms | **11.3×** | **12.8×** |
+| `verify_single` | 203.04 µs | 161.25 µs | 2.2163 ms | 2.2162 ms | **13.7×** | **13.7×** |
+| `key_agg_4` | 290.32 µs | 300.27 µs | 3.9985 ms | 4.4150 ms | **13.3×** | **14.7×** |
+| `hash_sha256_32` | 229.88 ns | 232.37 ns | 246.16 ns | 233.54 ns | 1.06× | 1.01× |
+| `hash_shake256_48` | 1.1345 µs | 1.1266 µs | 1.1570 µs | 1.1088 µs | 1.03× | 0.98× |
+| `hash_boxed_dispatch` | 233.22 ns | 255.40 ns | 539.00 ns | 1.2747 µs | 2.11× | 4.99× |
 
-Times are criterion medians. The hash rows are not directly comparable across
-curves: on secp256k1 `hash_boxed_dispatch` selects SHA-256, on P-384 it selects
-SHAKE256, so the two rows measure different hashers. They are listed together
-only to show what each backend actually pays.
+Times are criterion medians. k256 is the like-for-like baseline: it, `p384` and
+`p521` are all RustCrypto crates. The hash rows are not directly comparable
+across curves: `hash_boxed_dispatch` selects SHA-256 on secp256k1, SHA-384 on
+P-384 and SHAKE256 on P-521, so each column measures a different hasher. They
+are listed together only to show what each backend's `hash` module pays. The
+protocol no longer calls that module; it hashes through
+`ciphersuite::TaggedHash` (`docs/CIPHERSUITES.md`).
 
 ## Three findings
 
 ### 1. The trait abstraction costs nothing
 
-On secp256k1, `hash_boxed_dispatch` (299.77 ns) and `hash_sha256_32` (300.03 ns)
-are within 0.1% of each other. Dynamic dispatch through `Box<dyn Hasher>` is not
-measurable at this scale.
+On secp256k1, `hash_boxed_dispatch` (233.22 ns) and `hash_sha256_32` (229.88 ns)
+are within 1.5% of each other, inside the runs' confidence intervals. Dynamic
+dispatch through `Box<dyn Hasher>` is not measurable at this scale.
 
 That matters because the abstraction buffers the message rather than streaming
 into SHA-256's internal state, which costs a copy per update. For the volumes
@@ -40,13 +49,16 @@ dispatch on top of it is too.
 
 ### 2. P-384 is an order of magnitude slower, not 1.5×
 
-Scalar width grows 1.5× (32 to 48 bytes). Signing time grows **14.8×**.
+Scalar width grows 1.5× (32 to 48 bytes). Signing time grows **11.3×** against
+k256, and verification **13.7×**. P-521 widens scalars 2.06× and costs
+12.8× to sign and 13.7× to verify.
 
-The gap is not the width. It is that the vendored `secp` fork does unoptimized
-double-and-add: `point_mul` loops over the scalar's bits with no windowing, and
-P-384's scalars are 521/384 bits against secp256k1's heavily-optimized
-libsecp256k1 or k256 assembly. The comparison is between a tuned implementation
-and a reference one, and it should be read that way.
+An earlier revision blamed the gap on the vendored `secp` fork doing
+unoptimised double-and-add. That was wrong: the P-384 and P-521 backends
+multiply through RustCrypto's `p384` and `p521` crates, the same family as
+k256. Part of the gap is the curves themselves: a wider field makes every field
+multiplication dearer, and a longer scalar takes more of them. Part is how much
+tuning each crate has had. These runs do not separate the two.
 
 What the number does establish is the shape of the cost: retargeting is not
 free, and the curve arithmetic dominates. A production P-384 path would need the
@@ -54,36 +66,40 @@ same attention secp256k1 has had for fifteen years.
 
 ### 3. SHAKE256 is not free either
 
-`hash_shake256_48` runs at 1.1–2.1 µs against SHA-256's 0.28–0.30 µs — roughly
-4–7× slower for the same input. That is the price of a variable-width XOF, and
-it is paid on every hash in the protocol: challenge, nonce, coefficients.
+`hash_shake256_48` runs at 1.11–1.16 µs against SHA-256's 0.23–0.25 µs, roughly
+5× slower for the same input. That is the price of a variable-width XOF. On
+P-521 it is paid on every hash in the protocol: challenge, nonce, coefficients.
+P-384's suite uses SHA-384 instead, at 539 ns in `hash_boxed_dispatch`.
 
 For a scheme that hashes dozens of times per signature, this is not a rounding
 error. It is part of why the hash switch cannot be treated as a parameter change.
 
 ## Protocol correctness, not just compile status
 
-Compiling is not working, so both backends run the full MuSig2 protocol as an
+Compiling is not working, so every backend runs the full MuSig2 protocol as an
 integration test:
 
 ```
 musig2
-  secp256k1  lib 33 passed        protocol e2e 5 passed
-  k256       lib 33 passed
-  P-384      lib 18 passed        solo e2e 5 passed   protocol e2e 6 passed
+  secp256k1  lib 45 passed        protocol e2e 5 passed
+  k256       lib 45 passed        protocol e2e 5 passed
+  P-384      lib 20 passed        solo e2e 5 passed   protocol e2e 6 passed
+  P-521      lib 20 passed        solo e2e 6 passed   protocol e2e 4 passed
 
 secp
   secp256k1  16 passed
   k256       18 passed
-  p384       11 passed
+  p384       12 passed
+  p521       14 passed
 ```
 
-The P-384 lib count is lower than secp256k1's because the crate's own test
-modules embed secp256k1 vectors — BIP-340 CSV rows, fixed 32- and 64-byte arrays
-— and are gated out under the `p384` feature. Patching them would mean
-rewriting them. P-384 coverage lives in `tests/p384_e2e.rs` and
-`tests/p384_musig2.rs` instead, which exercise the real path rather than fixed
-vectors.
+The P-384 and P-521 lib counts are lower than secp256k1's because the crate's
+own test modules embed secp256k1 vectors — BIP-340 CSV rows, fixed 32- and
+64-byte arrays — and are gated out under the `p384` and `p521` features.
+Patching them would mean rewriting them. Wide-curve coverage lives in
+`tests/p384_e2e.rs`, `tests/p384_musig2.rs`, their P-521 counterparts and
+`tests/suite_vectors.rs` instead, which exercise the real path rather than
+fixed vectors.
 
 Eight modules are gated: `bip340`, `key_agg`, `nonces`, `rounds`, `signing`,
 `deterministic`, `key_sort`, `sig_agg`. Each carries a comment saying why.
@@ -101,26 +117,19 @@ no other check would catch.
 
 ## What is not measured
 
-- **These are not the latest numbers.** This document predates the P-521
-  backend and the six defect fixes. Current results are in `FOUR-CURVES.md`,
-  which has both solo signing and the full 2-of-2 protocol across all four
-  backends, plus party counts from 3 to 21.
-
-  Two specific corrections to what follows. An earlier revision claimed no
+- **Two earlier claims were wrong.** An earlier revision claimed no
   RustCrypto crate exposes secp521r1 with the `elliptic-curve` trait surface;
   that was wrong, the `p521` crate has existed since 2018, and the real
   obstacle was version skew. A later one claimed P-521 had no backend at all;
   it does, and signs and verifies end-to-end.
-
-  The hash-selection note below is also superseded: P-384 now selects SHA-384,
-  the FIPS-approved pairing, rather than SHAKE256 at 48 bytes.
 - **No constant-time measurement.** The P-384 reduction defers to
   `elliptic-curve`'s `Reduce` rather than porting the original's hand-rolled
   circuit. Timing side channels are out of scope for a criterion benchmark.
-- **No multi-signer throughput.** `key_agg_4` measures aggregation cost, not a
-  full MuSig2 session with N signers.
-- **Single machine, single run.** Criterion's confidence intervals are shown;
-  run-to-run variance across sessions is not.
+- **No benchmark beyond 2-of-2.** `benches/protocol.rs` times a 2-of-2
+  session (`docs/FOUR-CURVES.md`); sessions of 3 to 21 parties are only timed
+  as unoptimised test runs.
+- **Single machine, single run.** The machine was shared and under load, so
+  expect run-to-run variance beyond criterion's confidence intervals.
 
 ## A bug the benchmark found
 
