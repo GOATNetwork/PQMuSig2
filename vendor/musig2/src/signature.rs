@@ -12,7 +12,7 @@ pub const SCHNORR_SIGNATURE_SIZE: usize = crate::widths::SIGNATURE;
 /// Byte width of an adaptor signature: one compressed point plus one scalar.
 ///
 /// Fork addition. Was the literal 65, which is secp256k1's 33 + 32.
-/// 66 + 1 = 67 on P-384 and 133 on P-521.
+/// 49 + 48 = 97 on P-384 and 67 + 66 = 133 on P-521.
 pub const ADAPTOR_SIGNATURE_SIZE: usize = crate::widths::SCALAR + 1 + crate::widths::SCALAR;
 
 /// Represents a compacted Schnorr signature, either

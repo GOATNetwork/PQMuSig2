@@ -376,7 +376,7 @@ impl<'snb> SecNonceBuilder<'snb> {
             Some(pubkey) => {
                 // Fork fix. This was hardcoded to 33, secp256k1's compressed
                 // point width. Point::serialize returns 49 bytes on P-384 and
-                // 133 on P-521, so the prefix lied about the length that
+                // 67 on P-521, so the prefix lied about the length that
                 // followed. Not exploitable -- the bytes are hashed regardless
                 // of what the prefix claims -- but the encoding no longer
                 // described itself, so the nonce binding was not BIP-327-shaped
