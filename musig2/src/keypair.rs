@@ -66,12 +66,12 @@ mod tests {
     }
 
     #[test]
-    #[cfg(not(any(feature = "p384", feature = "p521")))]
     fn debug_does_not_print_the_seckey() {
         let seckey = Scalar::try_from(0x1234_5678_u128).unwrap();
         let printed = format!("{:?}", Keypair::new(seckey));
         assert!(printed.contains("pubkey"));
         assert!(!printed.contains(&format!("{:?}", seckey)));
+        assert!(!printed.contains(&format!("{:x}", seckey)));
     }
 }
 
