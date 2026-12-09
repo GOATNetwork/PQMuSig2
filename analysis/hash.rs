@@ -32,8 +32,10 @@
 //!     whose order exceeds 256 bits.
 
 use sha2::{Digest, Sha256};
-// Shake256's constructor and update/finalize come from the Digest trait.
-use sha3::Shake256;
+// Shake256 moved out of the sha3 crate in 0.12.0; it lives in `shake` now.
+// See RustCrypto/hashes#869, merged 2026-05-15. The type alias and the
+// ExtendableOutput surface are unchanged, so only the import path moves.
+use shake::Shake256;
 
 /// Which hash construction to use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,7 +85,7 @@ impl TaggedHash {
                 // ExtendableOutput rather than Digest. That API difference is
                 // the reason the two constructions cannot be swapped by a
                 // parameter: one has a fixed output, the other does not.
-                use sha3::digest::{ExtendableOutput, Update};
+                use shake::{ExtendableOutput, Update};
                 let mut h = Shake256::default();
                 h.update(&prefix);
                 h.update(msg);

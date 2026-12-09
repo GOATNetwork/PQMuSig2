@@ -24,7 +24,13 @@ pub mod hash;
 
 pub use hash::{HashError, TaggedHash};
 
-use elliptic_curve::{generic_array::GenericArray, sec1::ModulusSize, Curve, PrimeCurve};
+// elliptic-curve 0.14 replaced generic-array with the `array` crate, and
+// already exposes CompressedPoint<C> as an alias. Going through the alias
+// removes the need to name the array type at all.
+use elliptic_curve::{
+    sec1::{CompressedPoint, ModulusSize},
+    Curve, PrimeCurve,
+};
 
 /// Compressed point size for a curve, in bytes.
 ///
@@ -37,14 +43,11 @@ where
     C: Curve + PrimeCurve,
     <C as Curve>::FieldBytesSize: ModulusSize,
 {
-    {
-        // CompressedPointSize is an ArrayLength<u8>; a GenericArray of that
-        // size has a runtime len(). Going through the array avoids needing
-        // ArrayLength's own to_usize in scope.
-        let a: GenericArray<u8, <<C as Curve>::FieldBytesSize as ModulusSize>::CompressedPointSize> =
-            GenericArray::default();
-        a.len()
-    }
+    // CompressedPoint<C> is `Array<u8, CompressedPointSize<C>>`, and an array
+    // has a runtime len(). The alias does the work the GenericArray spelling
+    // used to, with the size type no longer needing to be named.
+    let a: CompressedPoint<C> = Default::default();
+    a.len()
 }
 
 /// Derived wire widths for a curve.
