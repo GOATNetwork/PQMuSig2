@@ -55,6 +55,17 @@ The P-521 rows are the important ones. **No fixed-output hash reaches a
 521-bit modulus.** SHA-512 is the widest SHA-2 output and it is still nine bits
 short.
 
+What the fork selected, against this matrix:
+
+| order | selects | why |
+|---|---|---|
+| 256 | SHA-256 | exact fit, BIP-327 compatible |
+| 384 | SHA-384 | exact fit, the approved pairing |
+| 521 | SHAKE256 at 66 | nothing fixed-output reaches 521 bits |
+
+SHA-512 is implemented but never selected for P-521, for the reason above.
+`sha512_is_never_selected_for_p521` pins that.
+
 ## What the standards fix for SHAKE
 
 Two documents pin the SHAKE output length for ECDSA, and both pin it too low

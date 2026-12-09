@@ -67,9 +67,22 @@ equals feeding it whole.
 
 A later pass wired the hasher selection to the active backend. Every site now
 calls `hasher_for_order(widths::order_bits())` and derives its width from
-`widths::HASH`, so secp256k1 selects SHA-256 at 32 bytes and P-384 selects
-SHAKE256 at 48. musig2 builds and signs on P-384; see `PERFORMANCE.md` for the
-end-to-end results.
+`widths::HASH`.
+
+At the time of that pass, P-384 selected SHAKE256 at 48 bytes, because
+`hasher_for_order` had two branches and neither was SHA-384. **That is no longer
+the case.** A later fix added `Sha384Hasher` and `Sha512Hasher`, and selection
+now prefers the narrowest approved SHA-2 hash that covers the order:
+
+| order | selects | width |
+|---|---|---:|
+| 256 | SHA-256 | 32 |
+| 384 | SHA-384 | 48 |
+| 521 | SHAKE256 | 66 |
+
+P-384 uses the FIPS-approved pairing. P-521 still uses SHAKE256, because SHA-512
+at 64 bytes would leave the top 9 bits of a 521-bit order unreachable —
+CVE-2024-31497 — and `sha512_is_never_selected_for_p521` pins that boundary.
 
 The statement below described the state at the time of the threading pass and is
 kept for the record.

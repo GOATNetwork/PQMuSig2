@@ -1,5 +1,15 @@
 # Can the BitVM MuSig2 crate be moved to P-384 / P-521?
 
+> **This audits upstream musig2 0.1.1 and upstream secp 0.3.0**, not the fork.
+> Every claim below is about the code as published, and remains true of it. The
+> fork under `vendor/` has since added `p384` and `p521` features and derives
+> the widths this document identifies as hardcoded — see `../../PROVENANCE.md` for what
+> changed and `../../FOUR-CURVES.md` for the results.
+>
+> The document is kept because the coupling analysis is what the fork was built
+> from, and because "the upstream crate cannot do this" is a different claim from
+> "a fork of it can". Both are true.
+
 **No, not by changing parameters. The crate is hardcoded to secp256k1 at every
 layer, and the abstraction that looks generic is not.**
 

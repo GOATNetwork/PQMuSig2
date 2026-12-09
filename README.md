@@ -29,13 +29,14 @@ What retargeting MuSig2 to a wider curve actually requires — and what it costs
 A measurement, not a migration path. The question came out of a Bitcoin
 post-quantum migration design: can the MuSig2 implementation BitVM2 runs be moved
 off secp256k1 onto P-384 or P-521? The audit of that crate
-([`RUST-CRATE-AUDIT.md`](RUST-CRATE-AUDIT.md)) concluded no. This repo built the
+([`docs/notes/RUST-CRATE-AUDIT.md`](docs/notes/RUST-CRATE-AUDIT.md)) concluded no. This repo built the
 generic version anyway and measured what dissolved, what did not, and what it
 costs in performance.
 
-**Read [`ADVERSARIAL.md`](ADVERSARIAL.md) first.** Four defects are open. The
-secp256k1 path is BIP-327 compatible; the P-384 and P-521 paths are measurement
-devices and have never been tested against an adversary.
+**Read [`ADVERSARIAL.md`](ADVERSARIAL.md) first.** Six defects were found and
+fixed; two assurance gaps remain open. The secp256k1 path is BIP-327 compatible;
+the P-384 and P-521 paths are measurement devices and have never been tested
+against an adversary.
 
 ## The short answer
 
@@ -138,26 +139,45 @@ identity was wrong.
 
 | Path | What it is |
 |---|---|
-| `src/lib.rs` | Width derivation, generic over the curve |
-| `src/hash.rs` | Both hash constructions, and the test that they differ |
-| `src/bin/widths.rs` | The reporting binary |
-| `vendor/secp/` | Fork of `secp` 0.3.0: four curve backends |
-| `vendor/musig2/` | Fork of `musig2` 0.1.1: protocol over any backend |
-| `ADVERSARIAL.md` | **Every known defect, and what it does not enable** |
-| `PUBLISHING.md` | Why this should not be released as a library yet |
-| `FOUR-CURVES.md` | Test and benchmark results across all four backends |
-| `P521-FEASIBILITY.md` | P-521 backend: what it took, and two corrections |
-| `HASH-RESEARCH.md` | Which hash each curve needs, and who says so |
-| `PERFORMANCE.md` | Measurements and what they are not |
-| `RUST-CRATE-AUDIT.md` | Why musig2 0.1.1 cannot be retargeted |
-| `BITVM2-COUPLING.md` | The Taproot stop, traced through goat's bridge |
-| `BITVM-GC-COMMITTEE.md` | Three more couplings in bitvm-gc's committee path |
+| `vendor/musig2/` | **The entry point.** Fork of `musig2` 0.1.1: protocol over any backend |
+| `vendor/secp/` | Fork of `secp` 0.3.0: the curve abstraction, four backends |
+| `analysis/` | The original width analysis, kept for reference |
+
+### Documents describing current state
+
+| Document | What it covers |
+|---|---|
+| `ADVERSARIAL.md` | **Every defect, fixed and open, and what each does not enable** |
+| `PROVENANCE.md` | What changed from upstream, and why a new repo |
+| `FOUR-CURVES.md` | Test and benchmark results, including party counts 3–21 |
+| `PERFORMANCE.md` | The original measurements, and what they are not |
+| `PUBLISHING.md` | Why this carries no version number |
+| `NOTICE`, `LICENSE`, `PROVENANCE` | Attribution. Both upstream crates are Unlicense. |
+
+### Investigation notes
+
+`docs/notes/` holds eight dated records of how the fork came to exist. Each
+describes the state at the time it was written; several describe states that have
+since changed, and say so. Start with [`docs/notes/README.md`](docs/notes/README.md)
+for the index, or `docs/notes/HASH-RESEARCH.md` for the hash analysis.
+
+| Note | Subject |
+|---|---|
+| `docs/notes/RUST-CRATE-AUDIT.md` | Why upstream musig2 0.1.1 cannot be retargeted |
+| `docs/notes/BITVM2-COUPLING.md` | The Taproot stop, traced through goat's bridge |
+| `docs/notes/BITVM-GC-COMMITTEE.md` | Three more couplings in bitvm-gc's committee path |
+| `docs/notes/FORK-ATTEMPT.md` | Vendoring both crates and switching to P-384 |
+| `docs/notes/P521-FEASIBILITY.md` | P-521: what it took, and a correction |
+| `docs/notes/HASH-RESEARCH.md` | Which hash each curve needs, and who says so |
+| `docs/notes/HASH-ABSTRACTION.md` | Making the hash a parameter |
+| `docs/notes/HASH-THREADING.md` | Moving ten call sites onto the trait |
 
 ## What this is not
 
 **It is not production software, and it should not be published as a library.**
-Four defects are open and none of the wide-curve paths has been tested against
-an adversary. `ADVERSARIAL.md` records all of them; `PUBLISHING.md` explains why
+Six defects were found and fixed. Two assurance gaps remain open, and one is
+disqualifying on its own: none of the wide-curve paths has been tested against an
+adversary. `ADVERSARIAL.md` records all eight; `PUBLISHING.md` explains why
 the answer is not yet.
 
 The secp256k1 path is byte-identical to BIP-327 and is the only part with a

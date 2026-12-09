@@ -101,14 +101,19 @@ no other check would catch.
 
 ## What is not measured
 
-- **No P-521 numbers.** P-521 has no backend here, so its width rule is tested
-  (`width_for_order(521) == 66`) but never benchmarked.
+- **These are not the latest numbers.** This document predates the P-521
+  backend and the six defect fixes. Current results are in `FOUR-CURVES.md`,
+  which has both solo signing and the full 2-of-2 protocol across all four
+  backends, plus party counts from 3 to 21.
 
-  An earlier revision of this document claimed no RustCrypto crate exposes
-  secp521r1 with the `elliptic-curve` trait surface. **That was wrong** — the
-  `p521` crate has existed since 2018. See `P521-FEASIBILITY.md`: the real
-  obstacle was version skew (latest `p521` needs `elliptic-curve` 0.14 while
-  `secp` uses 0.13), and `p521` 0.13.3 does match.
+  Two specific corrections to what follows. An earlier revision claimed no
+  RustCrypto crate exposes secp521r1 with the `elliptic-curve` trait surface;
+  that was wrong, the `p521` crate has existed since 2018, and the real
+  obstacle was version skew. A later one claimed P-521 had no backend at all;
+  it does, and signs and verifies end-to-end.
+
+  The hash-selection note below is also superseded: P-384 now selects SHA-384,
+  the FIPS-approved pairing, rather than SHAKE256 at 48 bytes.
 - **No constant-time measurement.** The P-384 reduction defers to
   `elliptic-curve`'s `Reduce` rather than porting the original's hand-rolled
   circuit. Timing side channels are out of scope for a criterion benchmark.

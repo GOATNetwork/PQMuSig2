@@ -23,14 +23,21 @@ two patterns:
 2. Every call site finalizes to `<[u8; 32]>`.
 
 So the abstraction point is narrow. `src/hash.rs` introduces a `Hasher` trait
-with two implementations:
+with four implementations. Two were added after this document was first written:
 
 - `Sha256Hasher` — the original behaviour, 32-byte output, kept so the
   secp256k1 path stays byte-compatible with BIP-327.
-- `Shake256Hasher` — variable-width output, required for a curve whose order
-  exceeds 256 bits.
+- `Sha384Hasher` — 48-byte output. The FIPS-approved pairing for P-384 and an
+  exact fit. Added because `hasher_for_order` originally had two branches and
+  neither was this, so P-384 silently skipped the approved hash.
+- `Sha512Hasher` — 64-byte output. Covers curves up to 384 bits with room to
+  truncate. Never selected for P-521, where it would leave the top 9 bits of a
+  521-bit order unreachable.
+- `Shake256Hasher` — variable-width output, required for any curve whose order
+  exceeds 512 bits.
 
-Plus `hasher_for_order(order_bits)`, which selects between them, and
+Plus `hasher_for_order(order_bits)`, which prefers the narrowest fixed-output
+hash that covers the order and falls back to SHAKE256, and
 `Shake256Hasher::width_for_order`, which derives the width as
 `8 * ceil(order_bits / 8)` rather than fixing it.
 

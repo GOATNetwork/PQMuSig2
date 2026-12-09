@@ -6,6 +6,15 @@ the record of what that required, and what it revealed.
 
 ## Status
 
+> **This document is a record of the P-384 stage only.** It describes the state
+> when P-384 first worked, before P-521 was attempted and before the defect
+> fixes. The claims below were true when written and some are not true now.
+> Current results are in `../../FOUR-CURVES.md`; current defects in `../../ADVERSARIAL.md`.
+> It is kept because the sequence of couplings encountered is the useful part,
+> and that does not change.
+
+At the P-384 stage:
+
 ```
 vendor/secp
   cargo test --no-default-features --features p384      11 passed, 0 failed
@@ -13,11 +22,16 @@ vendor/secp
   cargo test --no-default-features --features secp256k1 16 passed, 0 failed
 ```
 
-The P-384 library compiles and its tests pass, including `n*G == O`. Both
-original backends still build and still pass their own suites unchanged.
+The P-384 library compiled and its tests passed, including `n*G == O`. Both
+original backends still built and still passed their own suites unchanged.
 
-The `secp` demo binary (`main.rs`) does not compile under P-384; it is a CLI
-example, not the library. `musig2` itself was not touched at all.
+The `secp` demo binary (`main.rs`) did not compile under P-384; it is a CLI
+example, not the library.
+
+The claim that `musig2` itself was untouched at this stage was true then and is
+false now. musig2 has since been modified in ten places: the `widths` module,
+the `Hasher` trait, ten hash call sites, four wire-serialization widths, and the
+taproot gating. See `../../PROVENANCE.md`.
 
 ## The couplings, in the order I hit them
 

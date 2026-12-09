@@ -41,6 +41,10 @@ the ones already recorded.
 
 **Location** `vendor/musig2/src/key_agg.rs:494`
 
+Code snippets throughout this document show the defective code as found, not the
+current state. Each entry ends with its status. Line numbers refer to the tree
+at the time the defect was recorded and have shifted since the fixes.
+
 ```rust
 fn hash_pubkeys<P: std::borrow::Borrow<Point>>(ordered_pubkeys: &[P]) -> [u8; 32] {
     let mut state = crate::hash::TaggedHashState::new(

@@ -133,7 +133,7 @@ the public-key format choice — X-only (66), compressed (67) or uncompressed
 
 ## Correction
 
-`RUST-CRATE-AUDIT.md` and `PERFORMANCE.md` both state that no RustCrypto crate
+`RUST-CRATE-AUDIT.md` and `../../PERFORMANCE.md` both state that no RustCrypto crate
 exposes secp521r1 with this trait surface. That is false. The crate has existed
 since 2018; I looked for it under the wrong name and concluded it was absent.
 
