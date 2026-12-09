@@ -61,19 +61,12 @@ pub mod widths {
     /// Byte width of an X-only public key: one scalar.
     pub const XONLY_PUBKEY: usize = SCALAR;
 
-    /// The hash output width this backend requires.
+    /// Byte width of a protocol hash's byte output: the key-list hash and
+    /// the aux hashes that are XORed with a secret key.
     ///
-    /// Derived from the order, per the IETF hedged-ECDSA draft's
-    /// `hlen = 8 * ceil(qlen / 8)`. For secp256k1 that is 32 bytes, which is
-    /// what SHA-256 produces; for P-384 it is 48, which SHA-256 cannot supply.
+    /// One scalar wide. Scalar outputs are wider on P-384 and P-521; see
+    /// [`crate::ciphersuite`].
     pub const HASH: usize = SCALAR;
-
-    /// Which hasher this backend needs.
-    ///
-    /// SHA-256 suffices only when its fixed 32-byte output covers the order.
-    pub fn hasher() -> crate::hash::BoxedHasher {
-        crate::hash::hasher_for_order(order_bits())
-    }
 
     /// The active backend's order bit length.
     #[cfg(feature = "p384")]
@@ -118,6 +111,7 @@ pub mod adaptor {
     pub use crate::signing::verify_partial_adaptor as verify_partial;
 }
 
+pub mod ciphersuite;
 pub mod deterministic;
 pub mod hash;
 pub mod errors;

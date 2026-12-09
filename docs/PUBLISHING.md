@@ -94,15 +94,18 @@ The minimum honest package:
 In order, because each step depends on the previous:
 
 1. ~~Fix defects 1–6 and 9–15.~~ **Done.**
-2. ~~Decide the P-384 hash.~~ **Done** — SHA-384, the approved pairing.
+2. ~~Decide the P-384 hash.~~ **Done** — SHA-384, the approved pairing. The
+   wide-curve hashes are now named ciphersuites (`docs/CIPHERSUITES.md`).
 3. ~~Pick a license.~~ **Done** — Unlicense, matching upstream.
 4. **Add the adversarial tests.** Nonce reuse and rogue-key first; those are the
    two that recover keys. Invalid-curve and fuzzing after.
 5. **Audit or measure the reduction.** Or state plainly that it is unaudited and
    leave the wide curves out of scope.
-6. **Then** pick a version.
+6. **Freeze the ciphersuites.** They are version 0 and may still change; a
+   version 1 ID is a promise that they will not.
+7. **Then** pick a version.
 
-Step 4 is the gating item. Step 5 may need someone else. Step 6 is trivial once
+Step 4 is the gating item. Step 5 may need someone else. Step 7 is trivial once
 the others are done.
 
 ## The recommendation

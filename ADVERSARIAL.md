@@ -176,6 +176,13 @@ P-521 still selects SHAKE256, because SHA-512 at 64 bytes would leave the top
 `p384_selects_sha384` replaced `p384_selects_shake256`, and
 `sha512_is_never_selected_for_p521` pins the CVE-2024-31497 boundary.
 
+**Superseded** on 2026-12-09. The protocol no longer selects through
+`hasher_for_order`; every protocol hash goes through the per-curve ciphersuites
+in `docs/CIPHERSUITES.md`. P-384 still hashes with SHA-384, now as RFC 9380
+`expand_message_xmd`, and P-521 with SHAKE256 as `expand_message_xof`. Under
+RFC 9380 the 64-byte argument against SHA-512 no longer applies, because the
+expander reaches any length; the P-521 choice is recorded there as a choice.
+
 ---
 
 ## 4. The taproot tweak is exposed on wide curves
@@ -494,6 +501,14 @@ cases and the sign-error cases that catch defect 11, and the in-crate tests
 skipped error cases by index. That is why a passing suite showed neither defect
 11 nor 12.
 
+P-384 and P-521 have no external vectors to check against, so the fork makes
+its own. `suite_p384_vectors.json` and `suite_p521_vectors.json` come from
+`musig2/reference/suites.py`, a Python implementation written from
+`docs/CIPHERSUITES.md` that shares no code with the crate, and
+`tests/suite_vectors.rs` checks the crate against them. Both implementations
+have the same author; `docs/CIPHERSUITES.md` states what their agreement does
+not show.
+
 ## What was found and fixed during development
 
 Recorded because the pattern matters more than the incidents.
@@ -553,6 +568,9 @@ Defects 11 and 12 change nonce generation and the `SecNonce` encoding on every
 curve, secp256k1 included. Signatures are unaffected: nonces are random per
 session. A `SecNonce` stored by an earlier build needs the signer's public key
 appended before it can be read.
+
+The ciphersuites change every hash output on P-384 and P-521 again: keys,
+nonces and signatures from earlier builds of those backends do not verify.
 
 secp256k1 is unchanged throughout, which is the property that matters most: the
 BIP-327 compatibility test still passes, and

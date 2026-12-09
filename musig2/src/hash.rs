@@ -52,8 +52,17 @@
 //! `hlen = 8 * ceil(qlen / 8)`, which is 528 bits for P-521. That is the
 //! construction [`Shake256Hasher`] follows.
 //!
-//! See `ADVERSARIAL.md` at the repository root for the defect record, and the
-//! `hasher_for_order` table in this module for what each curve selects.
+//! # What the protocol uses
+//!
+//! The protocol no longer selects a hasher here. Every protocol hash goes
+//! through [`crate::ciphersuite`]: BIP-340 tagged SHA-256 on secp256k1, and
+//! RFC 9380 constructions under a suite ID on P-384 and P-521. This module
+//! keeps the tag strings in [`tags`], the tagged SHA-256 that the secp256k1
+//! suite, the taproot tweak and batch verification use, and the [`Hasher`]
+//! implementations with [`hasher_for_order`], which its tests still check.
+//!
+//! See `ADVERSARIAL.md` at the repository root for the defect record, and
+//! `docs/CIPHERSUITES.md` for the suites.
 
 use sha2::{Digest, Sha256, Sha384, Sha512};
 use sha3::{Shake256, digest::ExtendableOutput};
@@ -243,6 +252,8 @@ impl Hasher for BoxedHasher {
 }
 
 /// Choose a hasher for a curve of the given order.
+///
+/// The protocol no longer calls this; see [`crate::ciphersuite`].
 ///
 /// Fork fix. This was a two-way switch: SHA-256 at or below 256 bits, SHAKE256
 /// above. That was safe -- SHAKE256 at the derived width always covers the
