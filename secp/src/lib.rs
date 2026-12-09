@@ -38,6 +38,7 @@ pub use p384 as k256;
 pub use p521 as k256;
 
 mod arithmetic;
+mod backend;
 pub mod errors;
 mod points;
 mod scalars;

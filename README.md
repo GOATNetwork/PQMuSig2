@@ -144,7 +144,7 @@ identity was wrong.
 | Path | What it is |
 |---|---|
 | `musig2/` | **The entry point.** Fork of `musig2` 0.1.1: protocol over any backend |
-| `secp/` | Fork of `secp` 0.3.0: the curve abstraction, four backends |
+| `secp/` | Fork of `secp` 0.3.0: the curve abstraction, four backends; per-curve code in `src/backend/` |
 | `analysis/` | The original width analysis, kept for reference |
 | `docs/` | The records below, other than `ADVERSARIAL.md` |
 

@@ -10,208 +10,20 @@ use crate::k256;
 pub(crate) const LIBSECP256K1_CTX: Lazy<secp256k1::Secp256k1<secp256k1::All>> =
     Lazy::new(secp256k1::Secp256k1::new);
 
-/// Build a scalar from a big-endian byte array of the active backend's width.
-///
-/// Fork addition. The original calls `Scalar::try_from(&[u8; 32])` directly,
-/// which cannot express a 48- or 66-byte scalar.
-#[cfg(feature = "p384")]
-fn scalar_from_be(bytes: &[u8]) -> Option<Scalar> {
-    use p384::elliptic_curve::ops::Reduce;
-    if bytes.len() != SCALAR_BYTES {
-        return None;
-    }
-    // Reduce the full byte string modulo the group order. For a value already
-    // below the order this is the identity.
-    use p384::elliptic_curve::bigint::{ArrayEncoding as _, U384};
-    use p384::Scalar as P384Scalar;
-    if bytes.len() != 48 {
-        return None;
-    }
-    use p384::elliptic_curve::generic_array::GenericArray;
-    // from_slice returns Option<&GenericArray>, not a Result.
-    type Fbs = <p384::NistP384 as p384::elliptic_curve::Curve>::FieldBytesSize;
-    // Length is checked above, so from_slice cannot panic here.
-    let arr: GenericArray<u8, Fbs> = *GenericArray::<u8, Fbs>::from_slice(bytes);
-    let fe = P384Scalar::reduce(U384::from_be_byte_array(arr));
-    // CtOption, not Option: convert explicitly.
-    let nz = p384::NonZeroScalar::new(fe.into()).into_option()?;
-    Some(Scalar::from(nz))
-}
-
-/// P-521 scalar construction. Fork addition.
-///
-/// Reduces rather than range-checks, because a 66-byte draw exceeds the
-/// 521-bit order about 99.2% of the time. Reduction by a 528-bit draw has
-/// relative bias (2^528 mod n)/2^528, which is negligible.
-#[cfg(feature = "p521")]
-fn scalar_from_be(bytes: &[u8]) -> Option<Scalar> {
-    use p521::elliptic_curve::{generic_array::GenericArray, ops::Reduce, Curve};
-    if bytes.len() != SCALAR_BYTES {
-        return None;
-    }
-    type Fbs = <p521::NistP521 as Curve>::FieldBytesSize;
-    let arr_ref = GenericArray::<u8, Fbs>::from_slice(bytes);
-    // Reduce modulo the group order, not the field prime.
-    let s = <p521::Scalar as Reduce<_>>::reduce_bytes(arr_ref);
-    p521::NonZeroScalar::new(s.into()).into_option().map(Scalar::from)
-}
-
-#[cfg(all(not(feature = "p384"), not(feature = "p521"), any(feature = "k256", feature = "secp256k1")))]
-fn scalar_from_be(bytes: &[u8]) -> Option<Scalar> {
-    Scalar::try_from(bytes).ok()
-}
+pub use crate::backend::SCALAR_BYTES;
+use crate::backend::{scalar_from_be, SCALAR_HALF_ORDER, SCALAR_MAX};
 
 static SCALAR_ONE: Lazy<Scalar> = Lazy::new(|| {
-    #[cfg(any(feature = "p384", feature = "p521"))]
     let mut bytes = [0u8; SCALAR_BYTES];
-    #[cfg(any(feature = "p384", feature = "p521"))]
-    {
-        bytes[SCALAR_BYTES - 1] = 1;
-    }
-    #[cfg(all(not(feature = "p384"), not(feature = "p521"), any(feature = "k256", feature = "secp256k1")))]
-    let bytes = [
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 1u8,
-    ];
+    bytes[SCALAR_BYTES - 1] = 1;
     scalar_from_be(&bytes).unwrap()
 });
 
 static SCALAR_TWO: Lazy<Scalar> = Lazy::new(|| {
-    #[cfg(any(feature = "p384", feature = "p521"))]
     let mut bytes = [0u8; SCALAR_BYTES];
-    #[cfg(any(feature = "p384", feature = "p521"))]
-    {
-        bytes[SCALAR_BYTES - 1] = 2;
-    }
-    #[cfg(all(not(feature = "p384"), not(feature = "p521"), any(feature = "k256", feature = "secp256k1")))]
-    let bytes = [
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 2u8,
-    ];
+    bytes[SCALAR_BYTES - 1] = 2;
     scalar_from_be(&bytes).unwrap()
 });
-
-/// Half the curve order, rounded up. Used for low-s normalisation of signatures.
-static SCALAR_HALF_ORDER: Lazy<Scalar> = Lazy::new(|| {
-    #[cfg(all(not(feature = "p384"), not(feature = "p521"), any(feature = "k256", feature = "secp256k1")))]
-    let bytes: &[u8] = &[
-        0x7f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-        0xff, 0x5d, 0x57, 0x6e, 0x73, 0x57, 0xa4, 0x50, 0x1d, 0xdf, 0xe9, 0x2f, 0x46, 0x68, 0x1b,
-        0x20, 0xa0u8,
-    ];
-    #[cfg(feature = "p384")]
-    let bytes: &[u8] = &[
-        0x7f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-        0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xe3, 0xb1, 0xa6, 0xc0,
-        0xfa, 0x1b, 0x96, 0xef, 0xac, 0x0d, 0x06, 0x60, 0x84, 0x58, 0x04, 0xbd,
-        0x76, 0x76, 0x0c, 0xb5, 0x66, 0x62, 0x86, 0x89,
-    ];
-    // P-521: ceil(n/2), derived from the order rather than transcribed. A
-    // 521-bit order is odd, so half rounds up to (n+1)/2.
-    #[cfg(feature = "p521")]
-    let p521_half: [u8; 66] = {
-        let mut out = CURVE_ORDER_BYTES_P521;
-        // Add one, then shift right by one bit.
-        let mut carry = 1u8;
-        for b in out.iter_mut().rev() {
-            let sum = (*b as u16) + carry as u16;
-            *b = sum as u8;
-            carry = (sum >> 8) as u8;
-        }
-        // Shift right by one bit, big-endian.
-        let mut prev = 0u8;
-        for b in out.iter_mut() {
-            let new_prev = *b << 7;
-            *b = (*b >> 1) | prev;
-            prev = new_prev;
-        }
-        out
-    };
-    #[cfg(feature = "p521")]
-    let bytes: &[u8] = &p521_half;
-    scalar_from_be(bytes).unwrap()
-});
-
-static SCALAR_MAX: Lazy<Scalar> = Lazy::new(|| {
-    #[cfg(all(not(feature = "p384"), not(feature = "p521"), any(feature = "k256", feature = "secp256k1")))]
-    let bytes: &[u8] = &CURVE_ORDER_MINUS_ONE_BYTES;
-    #[cfg(any(feature = "p384", feature = "p521"))]
-    let wide_bytes: [u8; SCALAR_BYTES] = {
-        // n - 1. Subtract one from the last byte; neither P-384's n (ending
-        // 0x73) nor P-521's (ending 0x09) needs a borrow.
-        #[cfg(feature = "p384")]
-        let mut b: [u8; 48] = CURVE_ORDER_BYTES_P384;
-        #[cfg(feature = "p521")]
-        let mut b: [u8; 66] = CURVE_ORDER_BYTES_P521;
-        let last = b.len() - 1;
-        b[last] -= 1;
-        b
-    };
-    #[cfg(any(feature = "p384", feature = "p521"))]
-    let bytes: &[u8] = &wide_bytes;
-    scalar_from_be(bytes).unwrap()
-});
-
-/// Byte width of a serialized scalar for the active backend.
-///
-/// Fork addition. The original hardcodes 32 throughout, which is correct for
-/// secp256k1 and wrong for any wider curve. P-384 needs 48; P-521 needs 66.
-#[cfg(feature = "p384")]
-pub const SCALAR_BYTES: usize = 48;
-
-/// P-521 scalar width. 521 bits is not a multiple of 8, so this rounds up to
-/// 66 bytes and overshoots the order by 7 bits. That overshoot is what makes a
-/// naive random scalar draw exceed the order about 99.2% of the time; see
-/// ADVERSARIAL.md at the repository root.
-#[cfg(feature = "p521")]
-pub const SCALAR_BYTES: usize = 66;
-
-#[cfg(all(not(feature = "p384"), not(feature = "p521"), any(feature = "k256", feature = "secp256k1")))]
-pub const SCALAR_BYTES: usize = 32;
-
-/// This is a big-endian representation of the secp256k1 curve order `n`.
-#[cfg(all(not(feature = "p384"), not(feature = "p521"), any(feature = "k256", feature = "secp256k1")))]
-const CURVE_ORDER_BYTES: [u8; 32] = [
-    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFE,
-    0xBA, 0xAE, 0xDC, 0xE6, 0xAF, 0x48, 0xA0, 0x3B, 0xBF, 0xD2, 0x5E, 0x8C, 0xD0, 0x36, 0x41, 0x41,
-];
-
-/// This is a big-endian representation of the secp256k1 curve order `n` minus one.
-#[cfg(all(not(feature = "p384"), not(feature = "p521"), any(feature = "k256", feature = "secp256k1")))]
-const CURVE_ORDER_MINUS_ONE_BYTES: [u8; 32] = [
-    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFE,
-    0xBA, 0xAE, 0xDC, 0xE6, 0xAF, 0x48, 0xA0, 0x3B, 0xBF, 0xD2, 0x5E, 0x8C, 0xD0, 0x36, 0x41, 0x40,
-];
-
-/// P-384 curve order `n`, big-endian.
-///
-/// Fork addition. Taken from FIPS 186-4 / SEC2. The order has no short
-/// closed form; `2^384 - 2^128 - 2^96 + 2^32 - 1` is the field prime `p`.
-#[cfg(feature = "p384")]
-const CURVE_ORDER_BYTES_P384: [u8; 48] = [
-    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
-    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
-    0xC7, 0x63, 0x4D, 0x81, 0xF4, 0x37, 0x2D, 0xDF, 0x58, 0x1A, 0x0D, 0xB2,
-    0x48, 0xB0, 0xA7, 0x7A, 0xEC, 0xEC, 0x19, 0x6A, 0xCC, 0xC5, 0x29, 0x73,
-];
-
-/// P-521 group order `n`, big-endian, 66 bytes.
-///
-/// n is a 521-bit prime distinct from the field prime 2^521 - 1. Taken from
-/// the p521 crate's ORDER_HEX rather than transcribed.
-#[cfg(feature = "p521")]
-pub(crate) const CURVE_ORDER_BYTES_P521: [u8; 66] = [
-    0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
-    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
-    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFA, 0x51, 0x86,
-    0x87, 0x83, 0xBF, 0x2F, 0x96, 0x6B, 0x7F, 0xCC, 0x01, 0x48, 0xF7, 0x09,
-    0xA5, 0xD0, 0x3B, 0xB5, 0xC9, 0xB8, 0x89, 0x9C, 0x47, 0xAE, 0xBB, 0x6F,
-    0xB7, 0x1E, 0x91, 0x38, 0x64, 0x09,
-];
-
-/// The largest possible 256-bit integer, represented as a byte array.
-#[cfg(all(not(feature = "p384"), not(feature = "p521"), any(feature = "k256", feature = "secp256k1")))]
-const MAX_U256: [u8; 32] = [0xFF; 32];
 
 /// Represents a non-zero scalar in the range `[1, n)` where `n` is the order
 /// of the secp256k1 curve. A `Scalar` can be:
@@ -299,40 +111,6 @@ impl Scalar {
         Scalar::from(inner)
     }
 
-    /// Serializes the scalar to a big-endian byte array representation.
-    ///
-    /// # Warning
-    ///
-    /// Use cautiously. Non-constant time operations on these bytes
-    /// could reveal secret key material.
-    #[cfg(all(not(feature = "p384"), not(feature = "p521"), any(feature = "k256", feature = "secp256k1")))]
-    pub fn serialize(&self) -> [u8; 32] {
-        #[cfg(feature = "secp256k1")]
-        return self.inner.secret_bytes();
-
-        #[cfg(feature = "k256")]
-        return self.inner.to_bytes().into();
-    }
-
-    /// P-521 serialization. Fork addition; 66 bytes.
-    #[cfg(feature = "p521")]
-    pub fn serialize(&self) -> [u8; 66] {
-        let bytes = self.inner.to_bytes();
-        let mut out = [0u8; 66];
-        out.copy_from_slice(bytes.as_slice());
-        out
-    }
-
-    /// P-384 serialization. Fork addition; the width differs per backend, so
-    /// this is a separate method rather than a generic return type.
-    #[cfg(feature = "p384")]
-    pub fn serialize(&self) -> [u8; 48] {
-        let bytes = self.inner.to_bytes();
-        let mut out = [0u8; 48];
-        out.copy_from_slice(bytes.as_slice());
-        out
-    }
-
     /// Parses a non-zero scalar in the range `[1, n)` from a given byte slice,
     /// which must be exactly 32-byte long and must represent the scalar in
     /// big-endian format.
@@ -411,63 +189,6 @@ impl Scalar {
             Self::try_from(&inverted_bytes).unwrap()
         };
     }
-
-    /// Converts a 32-byte array into a `Scalar` by interpreting it as a big-endian
-    /// integer `z` and returning `(z % (n-1)) + 1`, where `n` is the secp256k1
-    /// curve order. This always returns a valid non-zero scalar in the range `[1, n)`.
-    /// All operations are constant-time, except if `z` works out to be zero.
-    ///
-    /// The probability that `z_bytes` represents an integer `z` larger than the
-    /// curve order is only about 1 in 2^128, but nonetheless this function makes a
-    /// best-effort attempt to parse all inputs in constant time and reduce them to
-    /// an integer in the range `[1, n)`.
-    #[cfg(all(not(feature = "p384"), not(feature = "p521"), any(feature = "k256", feature = "secp256k1")))]
-    pub fn reduce_from(z_bytes: &[u8; 32]) -> Self {
-        let reduced = MaybeScalar::reduce_from_internal(z_bytes, &CURVE_ORDER_MINUS_ONE_BYTES);
-        // this will never be zero, because `z` is in the range `[0, n-1)`
-        (reduced + Scalar::one()).unwrap()
-    }
-
-    /// P-384 entry point. Fork addition.
-    ///
-    /// Separate from `reduce_from` rather than generic over the width, because
-    /// the secp256k1 reduction below is a hand-rolled constant-time circuit
-    /// built around a 32-byte all-ones array and cannot be widened without
-    /// rewriting it. A generic signature would also require
-    /// `TryFrom<&[u8; N]>` for every `N`, which is not provable.
-    #[cfg(feature = "p384")]
-    pub fn reduce_from(z_bytes: &[u8; 48]) -> Self {
-        use p384::elliptic_curve::bigint::{ArrayEncoding as _, NonZero, U384};
-        let modulus = NonZero::new(U384::from_be_slice(&CURVE_ORDER_BYTES_P384).wrapping_sub(&U384::ONE)).unwrap();
-        let reduced = U384::from_be_slice(z_bytes).rem(&modulus).wrapping_add(&U384::ONE);
-        scalar_from_be(&reduced.to_be_byte_array()).unwrap()
-    }
-
-    /// P-521 entry point. Fork addition; see the note on the P-384 one.
-    #[cfg(feature = "p521")]
-    pub fn reduce_from(z_bytes: &[u8; 66]) -> Self {
-        use p521::elliptic_curve::bigint::{ArrayEncoding as _, NonZero, U576};
-        const PAD: usize = 72 - 66;
-        let mut order = [0u8; 72];
-        order[PAD..].copy_from_slice(&CURVE_ORDER_BYTES_P521);
-        let mut z = [0u8; 72];
-        z[PAD..].copy_from_slice(z_bytes);
-        let modulus = NonZero::new(U576::from_be_slice(&order).wrapping_sub(&U576::ONE)).unwrap();
-        let reduced = U576::from_be_slice(&z).rem(&modulus).wrapping_add(&U576::ONE);
-        scalar_from_be(&reduced.to_be_byte_array()[PAD..]).unwrap()
-    }
-}
-
-// Perform elementwise XOR on two arrays and return the resulting output array.
-fn xor_arrays<T, const SIZE: usize>(arr1: &[T; SIZE], arr2: &[T; SIZE]) -> [T; SIZE]
-where
-    T: Copy + Default + std::ops::BitXor<Output = T>,
-{
-    let mut xored = [T::default(); SIZE];
-    for i in 0..SIZE {
-        xored[i] = arr1[i] ^ arr2[i];
-    }
-    xored
 }
 
 /// Compares two slices lexicographically in constant time whose
@@ -480,7 +201,7 @@ where
 /// - `Ordering::Greater` if `lhs > rhs`
 ///
 /// Duplicated from [This PR](https://github.com/dalek-cryptography/subtle/pull/116).
-fn ct_slice_lex_cmp<T>(lhs: &[T], rhs: &[T]) -> std::cmp::Ordering
+pub(crate) fn ct_slice_lex_cmp<T>(lhs: &[T], rhs: &[T]) -> std::cmp::Ordering
 where
     T: ConstantTimeEq + ConstantTimeGreater,
 {
@@ -608,38 +329,6 @@ impl MaybeScalar {
         MaybeScalar::conditional_select(&self, &(-self), choice)
     }
 
-    /// Serializes the scalar to a big-endian byte array representation.
-    ///
-    /// # Warning
-    ///
-    /// Use cautiously. Non-constant time operations on these bytes
-    /// could reveal secret key material.
-    #[cfg(all(not(feature = "p384"), not(feature = "p521"), any(feature = "k256", feature = "secp256k1")))]
-    pub fn serialize(&self) -> [u8; 32] {
-        match self {
-            Valid(scalar) => scalar.serialize(),
-            Zero => [0; 32],
-        }
-    }
-
-    /// P-521 variant. Fork addition; see `Scalar::serialize`.
-    #[cfg(feature = "p521")]
-    pub fn serialize(&self) -> [u8; 66] {
-        match self {
-            Valid(scalar) => scalar.serialize(),
-            Zero => [0; 66],
-        }
-    }
-
-    /// P-384 variant. Fork addition; see `Scalar::serialize`.
-    #[cfg(feature = "p384")]
-    pub fn serialize(&self) -> [u8; 48] {
-        match self {
-            Valid(scalar) => scalar.serialize(),
-            Zero => [0; 48],
-        }
-    }
-
     /// Parses a non-zero scalar in the range `[0, n)` from a given byte slice,
     /// which must be exactly 32-byte long and must represent the scalar in
     /// big-endian format.
@@ -678,143 +367,6 @@ impl MaybeScalar {
         match self {
             Valid(point) => point,
             Zero => panic!("called unwrap on MaybeScalar::Zero"),
-        }
-    }
-
-    /// Converts a 32-byte array into a `MaybeScalar` by interpreting it as
-    /// a big-endian integer `z` and reducing `z` modulo some given `modulus`
-    /// in constant time. This modulus must less than or equal to the secp256k1
-    /// curve order `n`.
-    ///
-    /// Unfortunately libsecp256k1 does not expose this functionality, so we have done
-    /// our best to reimplement modular reduction in constant time using only scalar
-    /// arithmetic on numbers in the  range `[0, n)`.
-    ///
-    /// Instead of taking the remainder `z % modulus` directly (which we can't do with
-    /// libsecp256k1), we use XOR to compute the relative distances from `z` and `modulus`
-    /// to some independent constant, specifically `MAX_U256`. We denote the distances as:
-    ///
-    /// - `q = MAX_U256 - z` and
-    /// - `r = MAX_U256 - modulus`
-    ///
-    /// As long as both distances are guaranteed to be smaller than the curve order `n`, this
-    /// gives us a way to compute `z % modulus` safely in constant time: by computing the
-    /// difference of the two relative distances:
-    ///
-    /// ```notrust
-    /// r - q = (MAX_U256 - modulus) - (MAX_U256 - z)
-    ///       = z - modulus
-    /// ```
-    ///
-    /// The above is only needed when `z` might be greater than the `modulus`. If instead
-    /// `z < modulus`, we set `q = z` and return `q` in constant time, throwing away the
-    /// result of subtracting `r - q`.
-    #[cfg(all(not(feature = "p384"), not(feature = "p521"), any(feature = "k256", feature = "secp256k1")))]
-    fn reduce_from_internal(z_bytes: &[u8; 32], modulus: &[u8; 32]) -> MaybeScalar {
-        // Modulus must be less than or equal to `n`, as `n-1` is the largest number we can represent.
-        debug_assert!(modulus <= &CURVE_ORDER_BYTES);
-        let modulus_neg_bytes = xor_arrays(&modulus, &MAX_U256);
-
-        // Modulus must not be too small either, or we won't be able
-        // to represent the distance to MAX_U256.
-        #[cfg(all(not(feature = "p384"), not(feature = "p521"), any(feature = "k256", feature = "secp256k1")))]
-        debug_assert!(modulus_neg_bytes <= CURVE_ORDER_BYTES);
-
-        // Although we cannot operate arithmetically on numbers larger than `n-1`, we can
-        // still use XOR to subtract from a number represented by all one-bits, such as
-        // MAX_U256.
-        #[cfg(all(not(feature = "p384"), not(feature = "p521"), any(feature = "k256", feature = "secp256k1")))]
-        let z_bytes_neg = xor_arrays(z_bytes, &MAX_U256);
-
-
-        let z_needs_reduction = ct_slice_lex_cmp(z_bytes, modulus).ct_gt(&std::cmp::Ordering::Less);
-
-        let q_bytes = <[u8; 32]>::conditional_select(
-            z_bytes,      // `z < modulus`; set `q = z`
-            &z_bytes_neg, // `z >= modulus`; set `q = MAX_U256 - z` (implies q <= modulus)
-            z_needs_reduction,
-        );
-
-        // By this point, we know for sure that `q_bytes` represents an integer less than `n`,
-        // so `try_from` should always work here.
-        let q = MaybeScalar::try_from(&q_bytes).unwrap();
-
-        // Modulus distance `r` should also always be less than the curve order.
-        let r = MaybeScalar::try_from(&modulus_neg_bytes).unwrap();
-
-        // if z < modulus
-        //   return q = z
-        //
-        // else
-        //  return r - q = (MAX_U256 - modulus) - (MAX_U256 - z)
-        //               = MAX_U256 - modulus - MAX_U256 + z
-        //               = z - modulus
-        MaybeScalar::conditional_select(&q, &(r - q), z_needs_reduction)
-    }
-
-    /// Converts a 32-byte array into a `MaybeScalar` by interpreting it as
-    /// a big-endian integer `z` and reducing `z` modulo the secp256k1 curve
-    /// order `n` in constant time.
-    ///
-    /// The probability that `z_bytes` represents an integer `z` larger than the
-    /// curve order is only about 1 in 2^128, but nonetheless this function makes a
-    /// best-effort attempt to parse all inputs in constant time and reduce them to
-    /// an integer in the range `[0, n)`.
-    #[cfg(all(not(feature = "p384"), not(feature = "p521"), any(feature = "k256", feature = "secp256k1")))]
-    pub fn reduce_from(z_bytes: &[u8; 32]) -> Self {
-        Self::reduce_from_internal(z_bytes, &CURVE_ORDER_BYTES)
-    }
-
-    /// P-384 entry point. Fork addition; see the note on `Scalar::reduce_from`.
-    #[cfg(feature = "p384")]
-    pub fn reduce_from(z_bytes: &[u8; 48]) -> Self {
-        Self::reduce_from_p384(z_bytes)
-    }
-
-    /// P-521 entry point. Fork addition.
-    #[cfg(feature = "p521")]
-    pub fn reduce_from(z_bytes: &[u8; 66]) -> Self {
-        Self::reduce_from_p521(z_bytes)
-    }
-
-    /// P-521 reduction. Fork addition; see the note on `reduce_from_p384`.
-    #[cfg(feature = "p521")]
-    fn reduce_from_p521(z_bytes: &[u8; 66]) -> Self {
-        use p521::elliptic_curve::{generic_array::GenericArray, ops::Reduce, Curve};
-        type Fbs = <p521::NistP521 as Curve>::FieldBytesSize;
-        let ga = GenericArray::<u8, Fbs>::from_slice(&z_bytes[..]);
-        let s = <p521::Scalar as Reduce<_>>::reduce_bytes(ga);
-        match p521::NonZeroScalar::new(s.into()).into_option() {
-            Some(nz) => Self::from(Scalar::from(nz)),
-            None => Self::Zero,
-        }
-    }
-
-    /// P-384 reduction. Fork addition.
-    ///
-    /// The secp256k1 path above is a hand-rolled constant-time reduction
-    /// against a 32-byte modulus, built around `MAX_U256` and `xor_arrays`.
-    /// Replicating that for a 48-byte modulus means rewriting the whole
-    /// arithmetic, which is not what this fork is for.
-    ///
-    /// So the P-384 path defers to `elliptic-curve`'s `Reduce`, which is
-    /// constant-time by construction for these curves. That is a deliberate
-    /// trade: correctness of the reduction over a byte-identical port of the
-    /// original's reduction circuit.
-    #[cfg(feature = "p384")]
-    fn reduce_from_p384<const N: usize>(z_bytes: &[u8; N]) -> Self {
-        // Reduce modulo the group order, not the field prime.
-        use p384::elliptic_curve::bigint::{ArrayEncoding as _, U384};
-        use p384::elliptic_curve::generic_array::GenericArray;
-        use p384::elliptic_curve::ops::Reduce;
-        use p384::Scalar as P384Scalar;
-        type Fbs = <p384::NistP384 as p384::elliptic_curve::Curve>::FieldBytesSize;
-        let arr: GenericArray<u8, Fbs> =
-            *GenericArray::<u8, Fbs>::from_slice(&z_bytes[..]);
-        let fe = <P384Scalar as Reduce<U384>>::reduce(U384::from_be_byte_array(arr));
-        match p384::NonZeroScalar::new(fe.into()).into_option() {
-            Some(nz) => Self::from(Scalar::from(nz)),
-            None => Self::Zero,
         }
     }
 
@@ -1022,82 +574,6 @@ mod conversions {
             type Error = ZeroScalarError;
             fn try_from(value: u128) -> Result<Self, Self::Error> {
                 MaybeScalar::from(value).not_zero()
-            }
-        }
-
-        /// Converts any unsigned integer number into a MaybeScalar.
-        ///
-        /// Fork note: the array width follows the active backend, since a
-        /// u128 does not need 48 bytes but the serialization path does.
-        impl From<u128> for MaybeScalar {
-            fn from(value: u128) -> Self {
-                if value == 0 {
-                    return Zero;
-                }
-
-                #[cfg(all(not(feature = "p384"), not(feature = "p521"), any(feature = "k256", feature = "secp256k1")))]
-                let mut arr = [0; 32];
-                #[cfg(all(not(feature = "p384"), not(feature = "p521"), any(feature = "k256", feature = "secp256k1")))]
-                arr[16..].clone_from_slice(&value.to_be_bytes());
-
-                #[cfg(feature = "p384")]
-                let mut arr = [0u8; 48];
-                #[cfg(feature = "p384")]
-                arr[32..].clone_from_slice(&value.to_be_bytes());
-
-                #[cfg(feature = "p521")]
-                let mut arr = [0u8; 66];
-                #[cfg(feature = "p521")]
-                arr[50..].clone_from_slice(&value.to_be_bytes());
-
-                #[cfg(feature = "secp256k1")]
-                let inner = secp256k1::SecretKey::from_slice(&arr).unwrap();
-
-                #[cfg(feature = "k256")]
-                let inner = k256::NonZeroScalar::from_repr(arr.into()).unwrap();
-
-                #[cfg(all(not(feature = "p384"), not(feature = "p521"), any(feature = "k256", feature = "secp256k1")))]
-                {
-                    MaybeScalar::from(inner)
-                }
-
-                #[cfg(feature = "p384")]
-                {
-                    // Reduce the wide array modulo the order, then build the
-                    // scalar. A u128 is far below the P-384 order, so the
-                    // reduction is the identity; this exists to keep the
-                    // helper total rather than to exercise reduction.
-                    use p384::elliptic_curve::generic_array::GenericArray;
-                    use p384::elliptic_curve::ops::Reduce;
-                    use p384::elliptic_curve::bigint::{ArrayEncoding as _, U384};
-                    use p384::Scalar as P384Scalar;
-                    type Fbs = <p384::NistP384 as p384::elliptic_curve::Curve>::FieldBytesSize;
-                    let ga: GenericArray<u8, Fbs> =
-                        *GenericArray::<u8, Fbs>::from_slice(&arr);
-                    let fe = <P384Scalar as Reduce<U384>>::reduce(U384::from_be_byte_array(ga));
-                    match p384::NonZeroScalar::new(fe.into()).into_option() {
-                        Some(nz) => MaybeScalar::from(Scalar::from(nz)),
-                        None => Zero,
-                    }
-                }
-
-                #[cfg(feature = "p521")]
-                {
-                    // As for P-384: a u128 is far below the P-521 order, so the
-                    // reduction is the identity. This keeps the helper total.
-                    use p521::elliptic_curve::{
-                        generic_array::GenericArray,
-                        ops::Reduce,
-                        Curve,
-                    };
-                    type Fbs = <p521::NistP521 as Curve>::FieldBytesSize;
-                    let ga = GenericArray::<u8, Fbs>::from_slice(&arr);
-                    let s = <p521::Scalar as Reduce<_>>::reduce_bytes(ga);
-                    match p521::NonZeroScalar::new(s.into()).into_option() {
-                        Some(nz) => MaybeScalar::from(Scalar::from(nz)),
-                        None => Zero,
-                    }
-                }
             }
         }
     }
@@ -1507,22 +983,6 @@ mod encodings {
             Self::from_slice(&bytes)
         }
     }
-
-    #[cfg(all(not(feature = "p384"), not(feature = "p521"), any(feature = "k256", feature = "secp256k1")))]
-    impl From<Scalar> for [u8; 32] {
-        /// Serializes the scalar to a big-endian byte array representation.
-        fn from(scalar: Scalar) -> Self {
-            scalar.serialize()
-        }
-    }
-
-    #[cfg(all(not(feature = "p384"), not(feature = "p521"), any(feature = "k256", feature = "secp256k1")))]
-    impl From<MaybeScalar> for [u8; 32] {
-        /// Serializes the scalar to a big-endian byte array representation.
-        fn from(maybe_scalar: MaybeScalar) -> Self {
-            maybe_scalar.serialize()
-        }
-    }
 }
 
 mod subtle_traits {
@@ -1750,6 +1210,7 @@ where
 #[cfg(all(test, not(feature = "p384"), not(feature = "p521")))]
 mod tests {
     use super::*;
+    use crate::backend::{xor_arrays, CURVE_ORDER_BYTES, MAX_U256};
 
     #[test]
     fn test_curve_order() {

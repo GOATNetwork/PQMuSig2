@@ -37,6 +37,7 @@ repository with the source named, which is what this is.
 | Area | Change |
 |---|---|
 | Backends | `p384` and `p521` features added alongside `secp256k1` and `k256` |
+| Layout | per-curve code moved into `src/backend/`, one module per curve (`secp256k1`, which serves both secp256k1 backends, `p384`, `p521`); upstream's secp256k1 constants, serialization and reduction now live in `backend/secp256k1.rs` |
 | `CurveBackend` | type alias selecting the active curve, replacing direct `k256` references |
 | Widths | `SCALAR_BYTES` derived per backend rather than fixed at 32 |
 | `scalar_from_be` | per-backend construction; P-521 reduces rather than range-checks |

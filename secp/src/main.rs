@@ -4,6 +4,7 @@ compile_error!(
 );
 
 mod arithmetic;
+mod backend;
 mod errors;
 mod points;
 mod scalars;

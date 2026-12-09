@@ -11,75 +11,13 @@ use subtle::ConstantTimeEq as _;
 #[cfg(all(any(feature = "k256", feature = "p384", feature = "p521"), not(feature = "secp256k1")))]
 use k256::elliptic_curve::point::AffineCoordinates as _;
 
-#[cfg(all(feature = "k256", not(feature = "secp256k1"), not(feature = "p384"), not(feature = "p521")))]
-use k256::elliptic_curve::point::DecompactPoint as _;
-
 #[cfg(any(feature = "p384", feature = "p521"))]
 use crate::k256;
 
 #[cfg(any(feature = "k256", feature = "p384", feature = "p521"))]
 use k256::elliptic_curve::sec1::ToEncodedPoint as _;
 
-/// secp256k1 generator, uncompressed SEC1 encoding.
-#[cfg(all(not(feature = "p384"), not(feature = "p521"), any(feature = "k256", feature = "secp256k1")))]
-const GENERATOR_POINT_BYTES: [u8; 65] = [
-    0x04, // The DER encoding tag
-    //
-    // The X coordinate of the generator.
-    0x79, 0xbe, 0x66, 0x7e, 0xf9, 0xdc, 0xbb, 0xac, 0x55, 0xa0, 0x62, 0x95, 0xce, 0x87, 0x0b, 0x07,
-    0x02, 0x9b, 0xfc, 0xdb, 0x2d, 0xce, 0x28, 0xd9, 0x59, 0xf2, 0x81, 0x5b, 0x16, 0xf8, 0x17, 0x98,
-    //
-    // The Y coordinate of the generator.
-    0x48, 0x3a, 0xda, 0x77, 0x26, 0xa3, 0xc4, 0x65, 0x5d, 0xa4, 0xfb, 0xfc, 0x0e, 0x11, 0x08, 0xa8,
-    0xfd, 0x17, 0xb4, 0x48, 0xa6, 0x85, 0x54, 0x19, 0x9c, 0x47, 0xd0, 0x8f, 0xfb, 0x10, 0xd4, 0xb8,
-];
-
-/// P-384 generator, uncompressed SEC1 encoding.
-///
-/// Fork addition. The original hardcodes secp256k1's generator as a 65-byte
-/// literal; under P-384 that literal is parsed as a P-384 point and fails,
-/// because the coordinates belong to a different curve. This is a coupling the
-/// earlier audit did not catalogue: not a width, but the curve's own base
-/// point, stated as bytes.
-///
-/// Taken from `p384::ProjectivePoint::GENERATOR` rather than transcribed, for
-/// the same reason the curve order was: a 97-byte constant typed by hand is
-/// the error class this fork exists to expose.
-#[cfg(feature = "p384")]
-const GENERATOR_POINT_BYTES: [u8; 97] = [
-    0x04, 0xAA, 0x87, 0xCA, 0x22, 0xBE, 0x8B, 0x05, 0x37, 0x8E, 0xB1, 0xC7, 0x1E, 0xF3, 0x20, 0xAD,
-    0x74, 0x6E, 0x1D, 0x3B, 0x62, 0x8B, 0xA7, 0x9B, 0x98, 0x59, 0xF7, 0x41, 0xE0, 0x82, 0x54, 0x2A,
-    0x38, 0x55, 0x02, 0xF2, 0x5D, 0xBF, 0x55, 0x29, 0x6C, 0x3A, 0x54, 0x5E, 0x38, 0x72, 0x76, 0x0A,
-    0xB7, 0x36, 0x17, 0xDE, 0x4A, 0x96, 0x26, 0x2C, 0x6F, 0x5D, 0x9E, 0x98, 0xBF, 0x92, 0x92, 0xDC,
-    0x29, 0xF8, 0xF4, 0x1D, 0xBD, 0x28, 0x9A, 0x14, 0x7C, 0xE9, 0xDA, 0x31, 0x13, 0xB5, 0xF0, 0xB8,
-    0xC0, 0x0A, 0x60, 0xB1, 0xCE, 0x1D, 0x7E, 0x81, 0x9D, 0x7A, 0x43, 0x1D, 0x7C, 0x90, 0xEA, 0x0E,
-    0x5F,
-];
-
-/// P-521 generator, uncompressed SEC1 encoding.
-///
-/// Fork addition. 133 bytes, against 65 for secp256k1 and 97 for P-384.
-///
-/// The `p521` crate sets `PointCompression = false`, so its `EncodedPoint`
-/// emits the uncompressed form by default. That is a crate default, not a
-/// property of the curve: P-521's field prime is 2^521 - 1, which is 3 mod 4,
-/// so SEC1 compressed encoding is available and the crate's own
-/// `DecompressPoint` implements it. Verified by round-tripping the generator
-/// through a hand-built 67-byte compressed encoding.
-///
-/// Taken from `p521::ProjectivePoint::GENERATOR` rather than transcribed.
-#[cfg(feature = "p521")]
-const GENERATOR_POINT_BYTES: [u8; 133] = [
-    0x04, 0x00, 0xC6, 0x85, 0x8E, 0x06, 0xB7, 0x04, 0x04, 0xE9, 0xCD, 0x9E, 0x3E, 0xCB, 0x66, 0x23,
-    0x95, 0xB4, 0x42, 0x9C, 0x64, 0x81, 0x39, 0x05, 0x3F, 0xB5, 0x21, 0xF8, 0x28, 0xAF, 0x60, 0x6B,
-    0x4D, 0x3D, 0xBA, 0xA1, 0x4B, 0x5E, 0x77, 0xEF, 0xE7, 0x59, 0x28, 0xFE, 0x1D, 0xC1, 0x27, 0xA2,
-    0xFF, 0xA8, 0xDE, 0x33, 0x48, 0xB3, 0xC1, 0x85, 0x6A, 0x42, 0x9B, 0xF9, 0x7E, 0x7E, 0x31, 0xC2,
-    0xE5, 0xBD, 0x66, 0x01, 0x18, 0x39, 0x29, 0x6A, 0x78, 0x9A, 0x3B, 0xC0, 0x04, 0x5C, 0x8A, 0x5F,
-    0xB4, 0x2C, 0x7D, 0x1B, 0xD9, 0x98, 0xF5, 0x44, 0x49, 0x57, 0x9B, 0x44, 0x68, 0x17, 0xAF, 0xBD,
-    0x17, 0x27, 0x3E, 0x66, 0x2C, 0x97, 0xEE, 0x72, 0x99, 0x5E, 0xF4, 0x26, 0x40, 0xC5, 0x50, 0xB9,
-    0x01, 0x3F, 0xAD, 0x07, 0x61, 0x35, 0x3C, 0x70, 0x86, 0xA2, 0x72, 0xC2, 0x40, 0x88, 0xBE, 0x94,
-    0x76, 0x9F, 0xD1, 0x66, 0x50,
-];
+use crate::backend::GENERATOR_POINT_BYTES;
 
 static GENERATOR_POINT: Lazy<Point> =
     Lazy::new(|| Point::try_from(&GENERATOR_POINT_BYTES).unwrap());
@@ -144,65 +82,6 @@ impl Point {
         *GENERATOR_POINT
     }
 
-    /// Serializes the point into compressed DER encoding. This consists of a parity
-    /// byte at the beginning, which is either `0x02` (even parity) or `0x03` (odd parity),
-    /// followed by the big-endian encoding of the point's X-coordinate.
-    #[cfg(all(not(feature = "p384"), not(feature = "p521"), any(feature = "k256", feature = "secp256k1")))]
-    pub fn serialize(&self) -> [u8; 33] {
-        #[cfg(feature = "secp256k1")]
-        return self.inner.serialize();
-
-        #[cfg(feature = "k256")]
-        return {
-            let encoded_point = self.inner.to_encoded_point(true);
-            <[u8; 33]>::try_from(encoded_point.as_bytes()).unwrap()
-        };
-    }
-
-    /// P-521 serialization. Fork addition.
-    ///
-    /// The `p521` crate's default is uncompressed, at 133 bytes. This fork
-    /// compresses instead, to 67 bytes, for two reasons.
-    ///
-    /// First, compression is available: P-521's field prime is 2^521 - 1, which
-    /// is 3 mod 4, so SEC1 compressed encoding works. An earlier revision of
-    /// this fork claimed otherwise, on the strength of the crate's
-    /// `PointCompression = false`. That flag selects the default form; it says
-    /// nothing about whether compression is possible.
-    ///
-    /// Second, and decisively, the rest of the codebase assumes
-    /// `serialize().len() == 1 + SCALAR`. secp256k1 returns 33 = 1 + 32 and
-    /// P-384 returns 49 = 1 + 48, both compressed. Returning 133 here broke
-    /// that invariant and panicked `PubNonce::to_bytes`, which splits a
-    /// 134-byte buffer in half and expects 67-byte points. No test caught it
-    /// because no test serializes a `PubNonce`.
-    ///
-    /// So this is compressed, at 67 bytes, matching the other backends.
-    #[cfg(feature = "p521")]
-    pub fn serialize(&self) -> [u8; 67] {
-        let encoded_point = self.inner.to_encoded_point(true);
-        let bytes = encoded_point.as_bytes();
-        let mut out = [0u8; 67];
-        out.copy_from_slice(bytes);
-        out
-    }
-
-    /// P-384 compressed serialization. Fork addition.
-    ///
-    /// A compressed point is one tag byte plus the field width, so 49 bytes on
-    /// P-384 against 33 on secp256k1. The original returns `[u8; 33]` and
-    /// unwraps the conversion, which panics on a wider curve rather than
-    /// failing cleanly -- the failure mode is worth naming, because a panic in
-    /// a serialization path is how a width bug escapes review.
-    #[cfg(feature = "p384")]
-    pub fn serialize(&self) -> [u8; 49] {
-        let encoded_point = self.inner.to_encoded_point(true);
-        let bytes = encoded_point.as_bytes();
-        let mut out = [0u8; 49];
-        out.copy_from_slice(bytes);
-        out
-    }
-
     /// Serializes the point into uncompressed DER encoding. This consists of a static tag
     /// byte `0x04`, followed by the point's  X-coordinate and Y-coordinate encoded sequentially
     /// (X then Y) as big-endian integers.
@@ -215,44 +94,6 @@ impl Point {
             let encoded_point = self.inner.to_encoded_point(false);
             <[u8; 65]>::try_from(encoded_point.as_bytes()).unwrap()
         };
-    }
-
-    /// Serializes the point into BIP340 X-only representation. This consists solely of the
-    /// big-endian encoding of the point's X-coordinate.
-    #[cfg(all(not(feature = "p384"), not(feature = "p521"), any(feature = "k256", feature = "secp256k1")))]
-    pub fn serialize_xonly(&self) -> [u8; 32] {
-        #[cfg(feature = "secp256k1")]
-        return self.inner.x_only_public_key().0.serialize();
-
-        #[cfg(feature = "k256")]
-        return <[u8; 32]>::from(self.inner.as_affine().x());
-    }
-
-    /// P-521 X-only serialization. Fork addition.
-    ///
-    /// The x-coordinate is a field element, so the X-only form is 66 bytes.
-    /// BIP-340's convention is x-only, which side-steps the compression
-    /// question entirely: no parity byte is needed because the verifier
-    /// recovers y from the curve equation.
-    #[cfg(feature = "p521")]
-    pub fn serialize_xonly(&self) -> [u8; 66] {
-        let x = self.inner.as_affine().x();
-        let mut out = [0u8; 66];
-        out.copy_from_slice(x.as_slice());
-        out
-    }
-
-    /// P-384 X-only serialization. Fork addition.
-    ///
-    /// A separate method rather than a generic return type, because the x
-    /// coordinate is 48 bytes on P-384 and 32 on secp256k1, and callers pattern
-    /// match on the array length.
-    #[cfg(feature = "p384")]
-    pub fn serialize_xonly(&self) -> [u8; 48] {
-        let x = self.inner.as_affine().x();
-        let mut out = [0u8; 48];
-        out.copy_from_slice(x.as_slice());
-        out
     }
 
     /// Parses a non-infinity point from a given byte slice, which can be either 33 or 65
@@ -321,108 +162,6 @@ impl Point {
         self.with_parity(subtle::Choice::from(1))
     }
 
-    /// Parses a point with even parity from a BIP340 X-only public-key serialization representation.
-    ///
-    /// Every possible non-zero X-coordinate on the secp256k1 curve has exactly
-    /// two corresponding Y-coordinates: one even, and one odd. This function computes
-    /// the point for which the X-coordinate is represented by `x_bytes`, and the Y-coordinate
-    /// is even.
-    #[cfg(all(not(feature = "p384"), not(feature = "p521"), any(feature = "k256", feature = "secp256k1")))]
-    pub fn lift_x(x_bytes: &[u8; 32]) -> Result<Point, InvalidPointBytes> {
-        #[cfg(feature = "secp256k1")]
-        return secp256k1::XOnlyPublicKey::from_slice(x_bytes)
-            .map(|xonly| Point::from((xonly, secp256k1::Parity::Even)))
-            .map_err(|_| InvalidPointBytes);
-
-        #[cfg(feature = "k256")]
-        return {
-            let point_opt = k256::AffinePoint::decompact(x_bytes.into())
-                .and_then(k256::elliptic_curve::point::NonIdentity::new);
-
-            Option::<k256::elliptic_curve::point::NonIdentity<_>>::from(point_opt)
-                .map(k256::PublicKey::from)
-                .map(Point::from)
-                .ok_or(InvalidPointBytes)
-        };
-    }
-
-    /// P-521 X-only lift. Fork addition.
-    ///
-    /// Lifts an x-coordinate to the point with even y. This is a decompression
-    /// in disguise, and it works because p = 2^521 - 1 is 3 mod 4, so the
-    /// square root is x^((p+1)/4).
-    #[cfg(feature = "p521")]
-    pub fn lift_x(x_bytes: &[u8; 66]) -> Result<Point, InvalidPointBytes> {
-        use p521::elliptic_curve::{
-            generic_array::GenericArray,
-            point::{DecompressPoint, NonIdentity},
-            subtle::Choice,
-            Curve,
-        };
-        // Name the size type explicitly: inference cannot recover it through
-        // the FieldBytes alias.
-        type Fbs = <p521::NistP521 as Curve>::FieldBytesSize;
-        let mut field_bytes: GenericArray<u8, Fbs> = GenericArray::default();
-        field_bytes.copy_from_slice(x_bytes);
-
-        // Fully qualify: DecompressPoint is parameterised by the curve, which
-        // is not inferable from the call alone.
-        let affine = match <p521::AffinePoint as DecompressPoint<p521::NistP521>>::decompress(
-            &field_bytes,
-            Choice::from(0),
-        )
-        .into_option()
-        {
-            Some(a) => a,
-            None => return Err(InvalidPointBytes),
-        };
-        let non_identity = match NonIdentity::new(affine).into_option() {
-            Some(n) => n,
-            None => return Err(InvalidPointBytes),
-        };
-        Ok(Point::from(p521::PublicKey::from(non_identity)))
-    }
-
-    /// P-384 X-only lift. Fork addition.
-    ///
-    /// Separate method for the same reason as `serialize_xonly`: the x
-    /// coordinate is 48 bytes, and callers pass arrays of that width.
-    #[cfg(feature = "p384")]
-    pub fn lift_x(x_bytes: &[u8; 48]) -> Result<Point, InvalidPointBytes> {
-        use p384::elliptic_curve::{
-            point::{DecompressPoint, NonIdentity},
-            generic_array::GenericArray,
-            subtle::Choice,
-            Curve,
-        };
-        // Build the field bytes by copy: generic-array's From is not
-        // implemented for a bare array reference. The size type is named
-        // explicitly because inference cannot recover it through the alias.
-        type Fbs = <p384::NistP384 as Curve>::FieldBytesSize;
-        let mut field_bytes: GenericArray<u8, Fbs> = GenericArray::default();
-        field_bytes.copy_from_slice(x_bytes);
-
-        // DecompressPoint::decompress takes the parity of y, because an
-        // x-coordinate alone does not determine the point. BIP340's convention
-        // is even y, so ask for that.
-        // Fully qualify: DecompressPoint is parameterised by the curve, and
-        // that parameter is not inferable from the call alone.
-        let affine = match <p384::AffinePoint as DecompressPoint<p384::NistP384>>::decompress(
-            &field_bytes,
-            Choice::from(0),
-        )
-        .into_option()
-        {
-            Some(a) => a,
-            None => return Err(InvalidPointBytes),
-        };
-        let non_identity = match NonIdentity::new(affine).into_option() {
-            Some(n) => n,
-            None => return Err(InvalidPointBytes),
-        };
-        Ok(Point::from(p384::PublicKey::from(non_identity)))
-    }
-
     /// Parses a point from a BIP340 X-only public-key hex serialization.
     ///
     /// Every possible non-zero X-coordinate on the secp256k1 curve has exactly
@@ -439,23 +178,12 @@ impl Point {
         #[cfg(all(any(feature = "k256", feature = "p384", feature = "p521"), not(feature = "secp256k1")))]
         return {
             // Decode into a buffer sized for the active backend.
-            #[cfg(all(not(feature = "p384"), not(feature = "p521"), any(feature = "k256", feature = "secp256k1")))]
-            let mut x_bytes = [0u8; 32];
-            #[cfg(feature = "p384")]
-            let mut x_bytes = [0u8; 48];
-            #[cfg(feature = "p521")]
-            let mut x_bytes = [0u8; 66];
+            let mut x_bytes = [0u8; crate::SCALAR_BYTES];
 
             base16ct::mixed::decode(x_bytes_hex, &mut x_bytes)
                 .map_err(|_| InvalidPointString)?;
 
-            #[cfg(all(not(feature = "p384"), not(feature = "p521"), any(feature = "k256", feature = "secp256k1")))]
-            let lifted = Point::lift_x(&x_bytes).map_err(|_| InvalidPointString);
-            #[cfg(feature = "p384")]
-            let lifted = Point::lift_x(&x_bytes).map_err(|_| InvalidPointString);
-            #[cfg(feature = "p521")]
-            let lifted = Point::lift_x(&x_bytes).map_err(|_| InvalidPointString);
-            lifted
+            Point::lift_x(&x_bytes).map_err(|_| InvalidPointString)
         };
     }
 
@@ -595,38 +323,6 @@ pub enum MaybePoint {
 use MaybePoint::*;
 
 impl MaybePoint {
-    /// Serializes the point into compressed DER encoding. This consists of a parity
-    /// byte at the beginning, which is either `0x02` (even parity) or `0x03` (odd parity),
-    /// followed by the big-endian encoding of the point's X-coordinate.
-    ///
-    /// If `self == MaybePoint::Infinity`, this returns 33 zero bytes.
-    #[cfg(all(not(feature = "p384"), not(feature = "p521"), any(feature = "k256", feature = "secp256k1")))]
-    pub fn serialize(&self) -> [u8; 33] {
-        match self {
-            Valid(point) => point.serialize(),
-            Infinity => [0; 33],
-        }
-    }
-
-    /// P-521 variant. Fork addition; see `Point::serialize`. Compressed, 67
-    /// bytes, matching the `1 + SCALAR` invariant the other backends hold.
-    #[cfg(feature = "p521")]
-    pub fn serialize(&self) -> [u8; 67] {
-        match self {
-            Valid(point) => point.serialize(),
-            Infinity => [0; 67],
-        }
-    }
-
-    /// P-384 variant. Fork addition; see `Point::serialize`.
-    #[cfg(feature = "p384")]
-    pub fn serialize(&self) -> [u8; 49] {
-        match self {
-            Valid(point) => point.serialize(),
-            Infinity => [0; 49],
-        }
-    }
-
     /// Serializes the point into uncompressed DER encoding. This consists of a static tag
     /// byte `0x04`, followed by the point's  X-coordinate and Y-coordinate encoded sequentially
     /// (X then Y) as big-endian integers.
@@ -636,36 +332,6 @@ impl MaybePoint {
         match self {
             Valid(point) => point.serialize_uncompressed(),
             Infinity => [0; 65],
-        }
-    }
-
-    /// Serializes the point into BIP340 X-only representation. This consists solely of the
-    /// big-endian encoding of the point's X-coordinate.
-    ///
-    /// If `self == MaybePoint::Infinity`, this returns 32 zero bytes.
-    #[cfg(all(not(feature = "p384"), not(feature = "p521"), any(feature = "k256", feature = "secp256k1")))]
-    pub fn serialize_xonly(&self) -> [u8; 32] {
-        match self {
-            Valid(point) => point.serialize_xonly(),
-            Infinity => [0; 32],
-        }
-    }
-
-    /// P-521 variant. Fork addition; see `Point::serialize_xonly`.
-    #[cfg(feature = "p521")]
-    pub fn serialize_xonly(&self) -> [u8; 66] {
-        match self {
-            Valid(point) => point.serialize_xonly(),
-            Infinity => [0; 66],
-        }
-    }
-
-    /// P-384 variant. Fork addition; see `Point::serialize_xonly`.
-    #[cfg(feature = "p384")]
-    pub fn serialize_xonly(&self) -> [u8; 48] {
-        match self {
-            Valid(point) => point.serialize_xonly(),
-            Infinity => [0; 48],
         }
     }
 
@@ -1373,24 +1039,6 @@ mod encodings {
         }
     }
 
-    #[cfg(all(not(feature = "p384"), not(feature = "p521"), any(feature = "k256", feature = "secp256k1")))]
-    impl From<Point> for [u8; 33] {
-        /// Serializes the point to DER-compressed format.
-        fn from(point: Point) -> Self {
-            point.serialize()
-        }
-    }
-
-    #[cfg(all(not(feature = "p384"), not(feature = "p521"), any(feature = "k256", feature = "secp256k1")))]
-    impl From<MaybePoint> for [u8; 33] {
-        /// Serializes the point to DER-compressed format.
-        ///
-        /// Returns 33 zero bytes if `maybe_point == MaybePoint::Infinity`.
-        fn from(maybe_point: MaybePoint) -> Self {
-            maybe_point.serialize()
-        }
-    }
-
     impl TryFrom<&[u8; 65]> for Point {
         type Error = InvalidPointBytes;
 
@@ -1398,28 +1046,6 @@ mod encodings {
         /// Returns [`InvalidPointBytes`] if the bytes do not represent a valid
         /// non-infinity curve point.
         fn try_from(bytes: &[u8; 65]) -> Result<Self, Self::Error> {
-            Self::try_from(bytes as &[u8])
-        }
-    }
-
-    /// Fork addition: a 133-byte uncompressed encoding, which is what a P-521
-    /// point serialises to.
-    #[cfg(feature = "p521")]
-    impl TryFrom<&[u8; 133]> for Point {
-        type Error = InvalidPointBytes;
-
-        fn try_from(bytes: &[u8; 133]) -> Result<Self, Self::Error> {
-            Self::try_from(bytes as &[u8])
-        }
-    }
-
-    /// Fork addition: a 97-byte uncompressed encoding, which is what a P-384
-    /// point serialises to. The original implements only 33 and 65.
-    #[cfg(feature = "p384")]
-    impl TryFrom<&[u8; 97]> for Point {
-        type Error = InvalidPointBytes;
-
-        fn try_from(bytes: &[u8; 97]) -> Result<Self, Self::Error> {
             Self::try_from(bytes as &[u8])
         }
     }

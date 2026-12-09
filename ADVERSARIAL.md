@@ -242,7 +242,7 @@ wrong output rather than panicking, and these all panicked.
 
 ## 6. P-521 points serialized uncompressed
 
-**Location** `secp/src/points.rs`
+**Location** `secp/src/backend/p521.rs`
 
 `Point::serialize` returned `[u8; 133]` on P-521, the crate's uncompressed
 default. Every other backend returns a compressed point: secp256k1 gives 33 =
@@ -269,8 +269,8 @@ the first byte is a SEC1 compressed marker.
 
 ## 7. P-384 and P-521 reduction is not constant-time audited
 
-**Location** `secp/src/scalars.rs`, the `reduce_from_p384` and
-`reduce_from_p521` paths.
+**Location** `secp/src/backend/p384.rs` and `p521.rs`, the
+`reduce_from_p384` and `reduce_from_p521` paths.
 
 The original `secp` crate hand-rolls a constant-time reduction circuit. This
 fork defers to `elliptic-curve`'s `Reduce` instead, because porting the circuit
@@ -324,8 +324,7 @@ without saying so would misrepresent the risk.
 
 ## 9. `Scalar::reduce_from` panics on the wide curves
 
-**Location** `secp/src/scalars.rs`, `Scalar::reduce_from` under `p384`
-and `p521`
+**Location** `secp/src/backend/p384.rs` and `p521.rs`, `Scalar::reduce_from`
 
 The documented contract, inherited from upstream, is `(z mod (n-1)) + 1`: a
 non-zero scalar for every input. The secp256k1 path does that. The P-384 and

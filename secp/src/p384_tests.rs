@@ -190,7 +190,7 @@ fn p521_order_constant_is_correct() {
 
     assert_eq!(
         expected.to_vec(),
-        crate::scalars::CURVE_ORDER_BYTES_P521.to_vec(),
+        crate::backend::CURVE_ORDER_BYTES.to_vec(),
         "P-521 order constant does not match the value derived from its hex"
     );
 }
@@ -211,7 +211,7 @@ fn p521_order_is_521_bits_and_not_the_field_prime() {
     field_prime[0] = 0x01;
 
     assert_ne!(
-        crate::scalars::CURVE_ORDER_BYTES_P521.to_vec(),
+        crate::backend::CURVE_ORDER_BYTES.to_vec(),
         field_prime.to_vec(),
         "order must differ from the field prime"
     );

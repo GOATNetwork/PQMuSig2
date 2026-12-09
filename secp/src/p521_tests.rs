@@ -39,7 +39,7 @@ fn the_order_is_521_bits_and_not_the_field_prime() {
     field_prime[0] = 0x01;
 
     assert_ne!(
-        crate::scalars::CURVE_ORDER_BYTES_P521.to_vec(),
+        crate::backend::CURVE_ORDER_BYTES.to_vec(),
         field_prime.to_vec(),
         "order must differ from the field prime"
     );
@@ -63,7 +63,7 @@ fn the_order_constant_matches_its_hex() {
 
     assert_eq!(
         expected.to_vec(),
-        crate::scalars::CURVE_ORDER_BYTES_P521.to_vec(),
+        crate::backend::CURVE_ORDER_BYTES.to_vec(),
         "P-521 order constant does not match the value derived from its hex"
     );
 }
@@ -102,7 +102,7 @@ fn generator_times_n_is_infinity() {
     // this is built from n-1.
     let g = Point::generator();
 
-    let mut n_minus_one = crate::scalars::CURVE_ORDER_BYTES_P521;
+    let mut n_minus_one = crate::backend::CURVE_ORDER_BYTES;
     // n ends in 0x09, so subtracting one needs no borrow.
     let last = n_minus_one.len() - 1;
     n_minus_one[last] -= 1;
@@ -133,7 +133,7 @@ fn point_arithmetic_is_consistent() {
 fn reduction_of_n_is_zero() {
     // Scalar::reduce_from maps into [0, n), so n reduces to zero and the
     // result is MaybeScalar::Zero once the +1 is applied.
-    let reduced = Scalar::reduce_from(&crate::scalars::CURVE_ORDER_BYTES_P521);
+    let reduced = Scalar::reduce_from(&crate::backend::CURVE_ORDER_BYTES);
     let bytes = reduced.serialize();
     // n mod n == 0, and reduce_from returns (z mod (n-1)) + 1, so the result
     // is 1 for this input. Assert the round trip rather than a specific
@@ -144,7 +144,7 @@ fn reduction_of_n_is_zero() {
 
 #[test]
 fn reduce_from_n_minus_one_is_valid() {
-    let mut n_minus_one = crate::scalars::CURVE_ORDER_BYTES_P521;
+    let mut n_minus_one = crate::backend::CURVE_ORDER_BYTES;
     let last = n_minus_one.len() - 1;
     n_minus_one[last] -= 1;
 
