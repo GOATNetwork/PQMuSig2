@@ -7,7 +7,7 @@ use super::{MaybePoint, Point};
 use crate::k256;
 
 #[cfg(feature = "secp256k1")]
-pub(crate) const LIBSECP256K1_CTX: Lazy<secp256k1::Secp256k1<secp256k1::All>> =
+pub(crate) static LIBSECP256K1_CTX: Lazy<secp256k1::Secp256k1<secp256k1::All>> =
     Lazy::new(secp256k1::Secp256k1::new);
 
 pub use crate::backend::SCALAR_BYTES;

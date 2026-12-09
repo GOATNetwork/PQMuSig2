@@ -33,15 +33,17 @@ BitVM2's MuSig2 off secp256k1 onto a wider curve costs.
 
 | Median time | secp256k1 (libsecp256k1) | secp256k1 (k256) | P-384 | P-521 |
 |---|---:|---:|---:|---:|
-| Sign, one signer | 165 µs | 153 µs | 1.73 ms | 1.97 ms |
-| Verify | 203 µs | 161 µs | 2.22 ms | 2.22 ms |
-| Key aggregation, 4 keys | 290 µs | 300 µs | 4.00 ms | 4.42 ms |
-| 2-of-2 session, end to end | 2.16 ms | 2.06 ms | 24.6 ms | 27.1 ms |
+| Sign, one signer | 37 µs | 75 µs | 848 µs | 965 µs |
+| Verify | 84 µs | 170 µs | 2.01 ms | 2.05 ms |
+| Key aggregation, 4 keys | 133 µs | 304 µs | 3.64 ms | 3.90 ms |
+| 2-of-2 session, end to end | 0.87 ms | 2.28 ms | 23.9 ms | 23.2 ms |
 
-P-384 and P-521 run 11–15× slower than k256, the like-for-like baseline: all
-three are RustCrypto curves. The session row covers both signers' nonces and
-partial signatures, aggregation, and verifying the result
-(`aggregate_and_verify` in `musig2/benches/protocol.rs`).
+P-384 and P-521 run 10–13× slower than k256, the like-for-like baseline: all
+three are RustCrypto curves. Against libsecp256k1 they are 23–29× slower. The
+session row covers both signers' nonces and partial signatures, aggregation,
+and verifying the result (`aggregate_and_verify` in
+`musig2/benches/protocol.rs`). Signers hold a `Keypair`, so the public key is
+derived once, not per signature.
 
 Criterion, one pinned core of a shared Xeon Platinum 8375C, rustc 1.100,
 2026-12-09.

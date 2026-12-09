@@ -188,6 +188,22 @@ mod generator_ops {
         }
     }
 
+    /// `MaybeScalar` * `G`
+    impl std::ops::Mul<G> for MaybeScalar {
+        type Output = MaybePoint;
+        fn mul(self, _: G) -> Self::Output {
+            self.base_point_mul()
+        }
+    }
+
+    /// `G` * `MaybeScalar`
+    impl std::ops::Mul<MaybeScalar> for G {
+        type Output = MaybePoint;
+        fn mul(self, scalar: MaybeScalar) -> Self::Output {
+            scalar.base_point_mul()
+        }
+    }
+
     /// `-G`
     impl std::ops::Neg for G {
         type Output = Point;
@@ -347,9 +363,6 @@ implement_binary_ops!(
     MaybeScalar * Point -> MaybePoint;
     Scalar * MaybePoint -> MaybePoint;
     MaybeScalar * MaybePoint -> MaybePoint;
-
-    MaybeScalar * G -> MaybePoint;
-    G * MaybeScalar -> MaybePoint;
 );
 
 implement_assign_ops!(
@@ -457,4 +470,24 @@ mod division {
         Point / Scalar;
         MaybePoint / Scalar;
     );
+}
+
+#[cfg(test)]
+mod generator_mul_tests {
+    use super::*;
+
+    #[test]
+    fn maybe_scalar_times_g_matches_the_variable_base_product() {
+        let k = Scalar::try_from(0x1234_5678_9abc_def0_u128).unwrap();
+        let expected = MaybePoint::Valid(Point::generator() * k);
+
+        assert_eq!(MaybeScalar::Valid(k) * G, expected);
+        assert_eq!(G * MaybeScalar::Valid(k), expected);
+    }
+
+    #[test]
+    fn zero_times_g_is_infinity() {
+        assert_eq!(MaybeScalar::Zero * G, MaybePoint::Infinity);
+        assert_eq!(G * MaybeScalar::Zero, MaybePoint::Infinity);
+    }
 }

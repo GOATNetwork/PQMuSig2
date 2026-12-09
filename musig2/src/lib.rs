@@ -94,6 +94,7 @@ mod binary_encoding;
 
 mod bip340;
 mod key_agg;
+mod keypair;
 mod key_sort;
 mod nonces;
 mod rounds;
@@ -121,6 +122,7 @@ pub mod tagged_hashes;
 pub use binary_encoding::*;
 pub use bip340::{sign_solo, verify_single};
 pub use key_agg::*;
+pub use keypair::Keypair;
 pub use nonces::*;
 pub use rounds::*;
 pub use sig_agg::aggregate_partial_signatures;

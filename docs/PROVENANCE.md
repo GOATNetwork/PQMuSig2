@@ -45,6 +45,8 @@ repository with the source named, which is what this is.
 | `Point::serialize_xonly` | per-backend widths |
 | `Point::lift_x` | per-backend decompression |
 | `secp256k1::Scalar` conversion | a zero scalar no longer panics, from upstream secp 0.7.0 |
+| libsecp256k1 context | a `static`, not a `const`, so it is built once rather than at every use. From upstream secp 0.7.0 |
+| `MaybeScalar * G` | uses the generator path, `base_point_mul`, instead of multiplying `G` as an ordinary point |
 | `reduce_from` | per-backend: `MaybeScalar` delegates to `elliptic-curve`'s `Reduce`; `Scalar` computes `(z mod (n-1)) + 1` with `crypto-bigint` |
 | Test modules | secp256k1-specific modules gated per backend, each with a comment |
 
@@ -69,6 +71,7 @@ trade, recorded in `ADVERSARIAL.md`.
 | Nonce generation | absent inputs encoded as BIP-327 specifies. From upstream 0.1.2 |
 | Tweaks | accept zero. From upstream 0.4.1 |
 | `KeyAggContext::new` | an empty key set is an error, not a panic |
+| `Keypair` | new; carries the public key, derived once. Signing and nonce functions take `impl Into<Keypair>`, so a bare secret key still works |
 | `deterministic` | gated to the secp256k1 curve; it panicked on P-384 and P-521 |
 
 The public API is musig2 0.1.1's except for the BIP-327 changes ported from
