@@ -130,6 +130,10 @@ name = "p384_e2e"
 path = "tests/p384_e2e.rs"
 required-features = ["rand"]
 
+[[test]]
+name = "bip327_vectors"
+path = "tests/bip327_vectors.rs"
+
 [lib]
 name = "musig2"
 path = "src/lib.rs"
