@@ -13,7 +13,7 @@ P-384 and P-521 paths are measurement devices that have never met an adversary.
 ## The fork
 
 ```bash
-cd vendor/musig2
+cd musig2
 cargo test --lib                                        # secp256k1, BIP-327 compatible
 cargo test --no-default-features --features p521,rand --test p521_musig2
 cargo test --features rand --test party_counts          # 3,5,7,11,13,17,21 parties
@@ -22,7 +22,7 @@ cargo bench --no-default-features --features p521,rand --bench protocol
 
 The public API is musig2 0.1.1's, plus the BIP-327 changes upstream made later:
 a `SecNonce` carries the signer's public key, and tweaks accept zero. See
-`PROVENANCE.md` for what changed, and `NOTICE` for attribution.
+`docs/PROVENANCE.md` for what changed, and `NOTICE` for attribution.
 
 ---
 
@@ -50,14 +50,14 @@ scheme with a parameter changed.
 
 ## Run
 
-The three packages form a workspace. `vendor/musig2` is the entry point; the
-root crate holds the original width analysis, kept for reference.
+The three packages form a workspace. `musig2` is the entry point; `analysis`
+holds the original width analysis, kept for reference.
 
 ```bash
 cargo test --workspace                       # default features: secp256k1, no rand
 
 # Full test suite across all four backends
-cd vendor/secp   && for f in secp256k1 k256 p384 p521; do \
+cd secp          && for f in secp256k1 k256 p384 p521; do \
                     cargo test --no-default-features --features $f --lib; done
 cd ../musig2     && cargo test --features rand \
                     && cargo test --no-default-features --features k256,rand \
@@ -73,7 +73,8 @@ The doc examples are written for secp256k1, so the P-384 and P-521 runs skip
 them with `--lib --tests`. The tests that draw randomness need the `rand`
 feature and are skipped without it.
 
-`FOUR-CURVES.md` has the results; `PUBLISHING.md` has the reproduction notes.
+`docs/FOUR-CURVES.md` has the results; `docs/PUBLISHING.md` has the
+reproduction notes.
 
 ## What the measurements show
 
@@ -142,20 +143,21 @@ identity was wrong.
 
 | Path | What it is |
 |---|---|
-| `vendor/musig2/` | **The entry point.** Fork of `musig2` 0.1.1: protocol over any backend |
-| `vendor/secp/` | Fork of `secp` 0.3.0: the curve abstraction, four backends |
+| `musig2/` | **The entry point.** Fork of `musig2` 0.1.1: protocol over any backend |
+| `secp/` | Fork of `secp` 0.3.0: the curve abstraction, four backends |
 | `analysis/` | The original width analysis, kept for reference |
+| `docs/` | The records below, other than `ADVERSARIAL.md` |
 
 ### Documents describing current state
 
 | Document | What it covers |
 |---|---|
 | `ADVERSARIAL.md` | **Every defect, fixed and open, and what each does not enable** |
-| `PROVENANCE.md` | What changed from upstream, and why a new repo |
-| `FOUR-CURVES.md` | Test and benchmark results, including party counts 3–21 |
-| `PERFORMANCE.md` | The original measurements, and what they are not |
-| `PUBLISHING.md` | Why this carries no version number |
-| `NOTICE`, `LICENSE`, `PROVENANCE` | Attribution. Both upstream crates are Unlicense. |
+| `docs/PROVENANCE.md` | What changed from upstream, and why a new repo |
+| `docs/FOUR-CURVES.md` | Test and benchmark results, including party counts 3–21 |
+| `docs/PERFORMANCE.md` | The original measurements, and what they are not |
+| `docs/PUBLISHING.md` | Why this carries no version number |
+| `NOTICE`, `LICENSE`, `docs/PROVENANCE.md` | Attribution. Both upstream crates are Unlicense. |
 
 The eight investigation notes that produced these documents are not part of this
 repository. They recorded the sequence in which the work was done, including
@@ -167,8 +169,8 @@ still matter.
 **It is not production software, and it should not be published as a library.**
 Thirteen defects were found and fixed. Three remain open, and one is
 disqualifying on its own: none of the wide-curve paths has been tested against an
-adversary. `ADVERSARIAL.md` records all sixteen; `PUBLISHING.md` explains why
-the answer is not yet.
+adversary. `ADVERSARIAL.md` records all sixteen; `docs/PUBLISHING.md` explains
+why the answer is not yet.
 
 The secp256k1 path is byte-identical to BIP-327 and is the only part with a
 claim to readiness. The P-384 and P-521 paths are measurement devices.
@@ -178,7 +180,7 @@ because the hash differs. That was the finding, and building the protocol
 generically confirmed it rather than changed it.
 
 An earlier revision of this section said the protocol was not implemented here.
-That stopped being true: `vendor/musig2` now signs and verifies on all four
+That stopped being true: `musig2` now signs and verifies on all four
 backends, including full multi-party sessions at 2, 3, 5, 7, 11, 13, 17 and 21
 parties.
 

@@ -6,8 +6,8 @@ What this repository is derived from, and what was changed.
 
 | Component | Source | Version | License |
 |---|---|---|---|
-| `vendor/musig2` | [conduition/musig2](https://github.com/conduition/musig2) | 0.1.1 | Unlicense |
-| `vendor/secp` | [conduition/secp](https://github.com/conduition/secp) | 0.3.0 | Unlicense |
+| `musig2` | [conduition/musig2](https://github.com/conduition/musig2) | 0.1.1 | Unlicense |
+| `secp` | [conduition/secp](https://github.com/conduition/secp) | 0.3.0 | Unlicense |
 
 Both are public domain. This fork inherits that status, and the upstream
 authors retain no obligations to attribute *to* under the license — the
@@ -107,8 +107,8 @@ deliberate rather than accidental.
 
 | Package | `elliptic-curve` | `sha3` |
 |---|---|---|
-| root (`pqmusig2-analysis`) | 0.14.3 | not used |
-| `vendor/secp`, `vendor/musig2` | 0.13.8 | 0.10.9 |
+| `analysis` (`pqmusig2-analysis`) | 0.14.3 | not used |
+| `secp`, `musig2` | 0.13.8 | 0.10.9 |
 
 The forked crates are pinned to 0.13 because that is the line `p521` 0.13.3
 belongs to. The 0.14 line of `p521` requires `elliptic-curve` 0.14, and `secp`'s
@@ -116,13 +116,13 @@ abstraction is built around 0.13's trait surface. Moving the fork to 0.14 would
 mean reconciling `k256`, `p384` and `p521` under one version and re-checking the
 `CurveBackend` alias against a changed trait surface.
 
-The root analysis crate moved to 0.14 independently, which surfaced two
+The analysis crate moved to 0.14 independently, which surfaced two
 breaking changes worth recording:
 
 **SHAKE left the `sha3` crate.** In 0.12.0, `Shake`, `Shake128` and `Shake256`
 moved to a separate `shake` crate — RustCrypto/hashes#869, merged 2026-05-15. The
 type aliases and the `ExtendableOutput` surface are unchanged, so only the import
-path moved. `vendor/musig2` is unaffected because it stays on `sha3` 0.10, where
+path moved. `musig2` is unaffected because it stays on `sha3` 0.10, where
 SHAKE is still present.
 
 **`generic-array` was replaced by the `array` crate.** `elliptic_curve::

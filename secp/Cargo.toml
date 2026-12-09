@@ -25,7 +25,7 @@ keywords = [
 ]
 license = "Unlicense"
 repository = "https://github.com/conduition/secp"
-# Fork: not upstream. See PROVENANCE.md and NOTICE at the repository root.
+# Fork: not upstream. See docs/PROVENANCE.md and NOTICE at the repository root.
 
 [package.metadata.docs.rs]
 all-features = true

@@ -27,8 +27,8 @@ honest about what it is.
 The repo root now carries `LICENSE`: Unlicense, matching both vendored crates:
 
 ```
-vendor/musig2/Cargo.toml:37:license = "Unlicense"
-vendor/secp/Cargo.toml:26:license  = "Unlicense"
+musig2/Cargo.toml:37:license = "Unlicense"
+secp/Cargo.toml:26:license  = "Unlicense"
 ```
 
 `NOTICE` and `PROVENANCE.md` record that the fork derives from

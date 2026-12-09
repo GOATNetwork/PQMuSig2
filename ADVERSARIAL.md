@@ -56,7 +56,7 @@ upstream too.
 
 ## 1. `hash_pubkeys` is hardcoded to SHA-256
 
-**Location** `vendor/musig2/src/key_agg.rs:494`
+**Location** `musig2/src/key_agg.rs:494`
 
 Code snippets throughout this document show the defective code as found, not the
 current state. Each entry ends with its status. Line numbers refer to the tree
@@ -102,7 +102,7 @@ changes as a result; secp256k1 is unchanged.
 
 ## 2. Nonce length prefixes are hardcoded
 
-**Location** `vendor/musig2/src/nonces.rs:377,385`
+**Location** `musig2/src/nonces.rs:377,385`
 
 ```rust
 Some(pubkey) => {
@@ -141,7 +141,7 @@ point widths already matched the constants.
 
 ## 3. `hasher_for_order` is a binary switch
 
-**Location** `vendor/musig2/src/hash.rs:178`
+**Location** `musig2/src/hash.rs:178`
 
 ```rust
 pub fn hasher_for_order(order_bits: usize) -> BoxedHasher {
@@ -180,7 +180,7 @@ P-521 still selects SHAKE256, because SHA-512 at 64 bytes would leave the top
 
 ## 4. The taproot tweak is exposed on wide curves
 
-**Location** `vendor/musig2/src/key_agg.rs:305,331`
+**Location** `musig2/src/key_agg.rs:305,331`
 
 `with_taproot_tweak` and `with_unspendable_taproot_tweak` are ungated. They are
 available under `p384` and `p521`, where they are meaningless: BIP-341 taproot
@@ -204,7 +204,7 @@ void tweak.
 
 ## 5. Hardcoded widths in wire serialization
 
-**Location** `vendor/musig2/src/nonces.rs` and `src/signature.rs`
+**Location** `musig2/src/nonces.rs` and `src/signature.rs`
 
 A class, not a single site. Four separate places hardcoded secp256k1's widths
 in the encode/decode paths:
@@ -242,7 +242,7 @@ wrong output rather than panicking, and these all panicked.
 
 ## 6. P-521 points serialized uncompressed
 
-**Location** `vendor/secp/src/points.rs`
+**Location** `secp/src/points.rs`
 
 `Point::serialize` returned `[u8; 133]` on P-521, the crate's uncompressed
 default. Every other backend returns a compressed point: secp256k1 gives 33 =
@@ -269,7 +269,7 @@ the first byte is a SEC1 compressed marker.
 
 ## 7. P-384 and P-521 reduction is not constant-time audited
 
-**Location** `vendor/secp/src/scalars.rs`, the `reduce_from_p384` and
+**Location** `secp/src/scalars.rs`, the `reduce_from_p384` and
 `reduce_from_p521` paths.
 
 The original `secp` crate hand-rolls a constant-time reduction circuit. This
@@ -324,7 +324,7 @@ without saying so would misrepresent the risk.
 
 ## 9. `Scalar::reduce_from` panics on the wide curves
 
-**Location** `vendor/secp/src/scalars.rs`, `Scalar::reduce_from` under `p384`
+**Location** `secp/src/scalars.rs`, `Scalar::reduce_from` under `p384`
 and `p521`
 
 The documented contract, inherited from upstream, is `(z mod (n-1)) + 1`: a
@@ -353,7 +353,7 @@ that the 528-bit input is reduced fully.
 
 ## 10. `sufficient_for` ignored a fixed-output hasher's width
 
-**Location** `vendor/musig2/src/hash.rs`, the default `Hasher::sufficient_for`
+**Location** `musig2/src/hash.rs`, the default `Hasher::sufficient_for`
 
 The check compared the requested width against the order and nothing else, so
 `Sha256Hasher.sufficient_for(521, 66)` returned `true` although SHA-256 cannot
@@ -373,7 +373,7 @@ refused for a 521-bit order at 66 bytes.
 
 ## 11. A secret nonce was not bound to the signer's key
 
-**Location** `vendor/musig2/src/nonces.rs`, `src/signing.rs`, `src/rounds.rs`
+**Location** `musig2/src/nonces.rs`, `src/signing.rs`, `src/rounds.rs`
 
 `SecNonce` held only `k1` and `k2`. `SecNonce::from_bytes` accepted BIP-327's
 97-byte form but dropped the public key in it, the builder treated the key as
@@ -403,7 +403,7 @@ signer's.
 
 ## 12. Nonce generation encoded absent inputs differently from BIP-327
 
-**Location** `vendor/musig2/src/nonces.rs`, `SecNonceBuilder::build`
+**Location** `musig2/src/nonces.rs`, `SecNonceBuilder::build`
 
 With no secret key, the builder still hashed the seed, as `0 XOR H_aux(rand')`;
 BIP-327 uses `rand'` directly. With no extra input, it left out the 4-byte
@@ -419,7 +419,7 @@ It made nonces differ from other BIP-327 implementations, and official
 
 ## 13. A zero `secp256k1::Scalar` panicked on conversion
 
-**Location** `vendor/secp/src/scalars.rs`, secp256k1 backend
+**Location** `secp/src/scalars.rs`, secp256k1 backend
 
 `From<secp256k1::Scalar> for Scalar` unwrapped. Every `impl Into<Scalar>`
 parameter in `musig2` accepts that type, so passing `secp256k1::Scalar::ZERO`
@@ -434,7 +434,7 @@ by `TryFrom`; `MaybeScalar` maps zero to `Zero`.
 
 ## 14. Zero tweaks were refused
 
-**Location** `vendor/musig2/src/key_agg.rs`, the tweak methods
+**Location** `musig2/src/key_agg.rs`, the tweak methods
 
 The tweak methods took a non-zero `Scalar`. BIP-327 allows `0 <= t < n`, and an
 x-only zero tweak is not a no-op: it negates an aggregate key with odd Y.
@@ -448,7 +448,7 @@ take `MaybeScalar`.
 
 ## 15. An empty key set panicked
 
-**Location** `vendor/musig2/src/key_agg.rs`, `KeyAggContext::new`
+**Location** `musig2/src/key_agg.rs`, `KeyAggContext::new`
 
 The constructor asserted that the key set was not empty.
 
@@ -460,7 +460,7 @@ The constructor asserted that the key set was not empty.
 
 ## 16. The adaptor point is not bound into the nonce coefficient
 
-**Location** `vendor/musig2/src/signing.rs`, `sign_partial_adaptor` and
+**Location** `musig2/src/signing.rs`, `sign_partial_adaptor` and
 `verify_partial_adaptor`
 
 The nonce coefficient is `b = H(R1 || R2 || Q || m)`. The adaptor point `T` only
@@ -483,7 +483,7 @@ nonces.
 
 ## Test vectors
 
-`vendor/musig2/src/test_vectors/` holds the official BIP-327 vectors, from
+`musig2/src/test_vectors/` holds the official BIP-327 vectors, from
 bitcoin/bips at commit `83b770777a` (BIP-327 1.0.5), and the BIP-340 CSV.
 `tests/bip327_vectors.rs` runs every case in them through the public API; the
 in-crate tests run a subset. `det_sign_vectors.json` is left out, because the

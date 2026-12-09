@@ -36,13 +36,13 @@ measured earlier.
 ## Test results
 
 ```
-vendor/secp
+secp
   secp256k1   16 passed
   k256        18 passed
   P-384       11 passed
   P-521       11 passed
 
-vendor/musig2
+musig2
   secp256k1   lib 33    protocol e2e 5    hash selection 4
   k256        lib 33    hash selection 4
   P-384       lib 18    solo e2e 5    protocol e2e 6    hash selection 4
@@ -218,7 +218,7 @@ curve coefficient `b`.
 ## Reproducing
 
 ```bash
-cd vendor/secp
+cd secp
 for f in secp256k1 k256 p384 p521; do
   cargo test --no-default-features --features $f --lib
 done

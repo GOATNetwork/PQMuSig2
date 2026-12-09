@@ -1,10 +1,10 @@
 # Performance across curves
 
-Measurements from `vendor/musig2/benches/curves.rs`, run with criterion on this
+Measurements from `musig2/benches/curves.rs`, run with criterion on this
 machine. Reproduce with:
 
 ```bash
-cd vendor/musig2
+cd musig2
 cargo bench --features rand                                    # secp256k1
 cargo bench --no-default-features --features p384,rand --bench curves
 ```
@@ -67,12 +67,12 @@ Compiling is not working, so both backends run the full MuSig2 protocol as an
 integration test:
 
 ```
-vendor/musig2
+musig2
   secp256k1  lib 33 passed        protocol e2e 5 passed
   k256       lib 33 passed
   P-384      lib 18 passed        solo e2e 5 passed   protocol e2e 6 passed
 
-vendor/secp
+secp
   secp256k1  16 passed
   k256       18 passed
   p384       11 passed

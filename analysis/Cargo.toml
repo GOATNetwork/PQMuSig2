@@ -1,0 +1,27 @@
+[package]
+name = "pqmusig2-analysis"
+version = "0.1.0"
+edition = "2021"
+description = "Width and hash analysis behind the PQMuSig2 fork; the forked crates are musig2/ and secp/"
+license = "Unlicense"
+
+# This crate is the original width analysis, kept for reference. The forked
+# crates it predicted the need for are musig2/ and secp/, and those are the
+# entry points -- see README.md.
+
+[dependencies]
+# The curve abstraction k256, p256 and p384 all implement.
+elliptic-curve = { version = "0.14.3", features = ["arithmetic", "sec1"] }
+
+# Concrete curves, for the measurements.
+k256 = { version = "0.14.0", features = ["arithmetic"] }
+p256 = { version = "0.14.0", features = ["arithmetic"] }
+p384 = { version = "0.14.0", features = ["arithmetic"] }
+
+# Both hash constructions. SHA-256 is what musig2 0.1.1 uses; SHAKE256 is what
+# a curve whose order exceeds 256 bits requires.
+sha2 = "0.11.3"
+# SHAKE moved out of sha3 in 0.12.0 (RustCrypto/hashes#869, 2026-05-15), so it
+# is a separate dependency. sha3 itself is no longer used here: the fixed-size
+# hash this crate needs is SHA-256, which comes from sha2.
+shake = "0.1"

@@ -7,11 +7,12 @@ Both are released under the Unlicense. The upstream authors retain no
 obligations under the license; this notice is for accuracy rather than
 compliance.
 
-The crates are vendored under `vendor/` because the fork modifies their
-internals. See `PROVENANCE.md` for the full list of changes.
+The crates are copied into `musig2/` and `secp/` because the fork modifies
+their internals. See `docs/PROVENANCE.md` for the full list of changes.
 
-The public API is unchanged from musig2 0.1.1, and secp256k1 output remains
-byte-identical to BIP-327/BIP-340. Signatures on P-384 and P-521 are a different
-scheme, because the hash construction differs.
+The public API is musig2 0.1.1's plus the BIP-327 changes upstream made
+later, and secp256k1 output is byte-identical to BIP-327/BIP-340. Signatures
+on P-384 and P-521 are a different scheme, because the hash construction
+differs.
 
 `ADVERSARIAL.md` records every known defect.
